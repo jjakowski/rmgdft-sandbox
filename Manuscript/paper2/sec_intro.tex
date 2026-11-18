@@ -34,26 +34,26 @@ a corresponding transition in the treatment of the electromagnetic
 perturbation.
 In finite systems, the \emph{length gauge} (LG), in which a spatially uniform electric 
 field couples through the position operator $\hat{\mathbf r}$, provides 
-a natural description of the electric-dipole interaction. Under periodic 
-boundary conditions, however, the associated scalar potential 
-$\Phi_{\mathrm{ext}}(\mathbf r,t)=-\mathbf E(t)\cdot\mathbf r$ is not periodic;
-enforcing periodicity produces a sawtooth potential with a discontinuity 
-at the cell boundary.\cite{Luber-2023-position-operator}
-Consequently, the usual position-based formulation cannot be applied directly 
+a natural description of the electric-dipole interaction. 
+However, enforcing periodic  boundary conditions of the  associated scalar potential
+$\Phi_{\mathrm{ext}}(\mathbf r,t)=-\mathbf E(t)\cdot\mathbf r$
+produces a sawtooth potential with a discontinuity
+at the cell boundary\cite{Luber-2023-position-operator}, restricting its 
+direct application 
 to evaluate bulk polarization of an extended periodic systems, requiring 
 a Berry-phase formulation.\cite{Resta-polarization-1994,KingSmith-Vanderbilt-polarization-1993}
 
 Alternatively, the \emph{velocity gauge} (VG) provides a convenient framework for periodic systems by representing 
 the applied electric field through a spatially uniform, time-dependent vector potential
-$\mathbf{A}(t)$, that preseres  the lattice periodicity of the Hamiltonian.
+$\mathbf{A}(t)$, preserving   the lattice periodicity of the Hamiltonian.
 The length- and velocity-gauge formulations are related by a gauge transformation 
 of the time-dependent Kohn--Sham equations,\cite{Mattiat-Luber-2022,furche-2001,ding-gauge-2011}
 and requires careful treatment of the nonlocal part of
 pseudopotentials.\cite{pickard-mauri-2001,starace-1971,starace-1973,Mattiat-Luber-2022}
 The optical response is obtained from the induced macroscopic current density $\mathbf{J}(t)$
 from which the optical conductivity
-$\boldsymbol{\sigma}(\omega)$ and dielectric function
-$\boldsymbol{\varepsilon}(\omega)$ are extracted by Fourier analysis.
+$\boldsymbol{\sigma}(\omega)$, dielectric function
+$\boldsymbol{\varepsilon}(\omega)$  and other properties are extracted by Fourier analysis.
 
 RT-TDDFT for periodic systems has been implemented in several codes.
 The \texttt{Octopus} code,\cite{octopus} based on real-space grids,

@@ -173,16 +173,30 @@ operator and the extraction of optical response functions.
 
 The literature on velocity-gauge RT-TDDFT spans solid-state physics, quantum
 chemistry, and optical-response theory. These communities use different
-conventions for the sign of the electron charge, the minimal-coupling
-substitution, and the current operator, and intermediate steps are often
-omitted. We therefore derive the working equations within a single, consistent
-set of conventions, keeping intermediate steps and charge signs explicit, so
-that this section can also serve as a reference for implementation. Throughout
-Sec.~\ref{sec:methodology} we use Gaussian units with $\hbar$, $m_e$, $c$, and
+conventions for the Fourier transform, the sign of the electron charge, 
+the minimal-coupling substitution, and the current operator, and intermediate 
+steps are often omitted. We therefore derive the working equations within a single, 
+consistent set of conventions, keeping intermediate steps and charge signs explicit, 
+to ensure that this section can also serve as a reference for implementation. Throughout
+Sec.~\ref{sec:methodology} we use the symmetric Fourier-transform convention, 
+with the forward transform  given as %and inverse transforms given respectively as
+\begin{equation}
+  f(\omega) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}
+              f(t)\,e^{-\imath\omega t}\,dt,
+%  \qquad
+%  f(t) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}
+%         f(\omega)\,e^{+\imath\omega t}\,d\omega ,
+  \label{eq:fourier_convention}
+\end{equation}
+%for which the differentiation property reads
+%\begin{equation}
+%  \mathcal F\!\left[\frac{df}{dt}\right] = \imath\omega f(\omega).
+%  \label{eq:fourier_derivative}
+%\end{equation}
+We use Gaussian units with $\hbar$, $m_e$, $c$, and
 the electron charge $q_e = -e$ kept explicit. Atomic units
 ($\hbar = m_e = e = 1$) are adopted in Sec.~\ref{sec:implementation} for the
-equations as implemented in RMG, where $c$ remains explicit.
-
+equations as implemented in RMG. %, where $c$ remains explicit.
 
 
 
@@ -193,10 +207,14 @@ equations as implemented in RMG, where $c$ remains explicit.
 
 \input{sec_theory_gauge}
 
-\input{sec_theory_2_2_current_nlpp_v2}
 \input{sec_theory_2_3_density_matrix}
 \input{sec_theory_2_4_collinear_spin}
-\input{sec_theory_2_5_optical_response}
+
+\input{sec_theory_optical_response_current}
+
+%\input{sec_theory_2_2_current_nlpp}
+%\input{sec_theory_2_2_current_nlpp_v2}  %  removed  on 2026-11-13
+%\input{sec_theory_2_5_optical_response} %  removed  on 2026-11-13
 
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -348,34 +366,17 @@ TG-DMR110037.
 %% Appendices
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \appendix
-%\section{Gauge transformation rules}
-%\label{app:gauge-rules}
 \input{appendix_gauge-rules}
+\input{appendix_current}
 
-
-
-%\section{Equivalence of Current-Based and Berry Phase Polarization}
-%\label{app:berry}
-%
-%\myblue{[Proof that the velocity gauge current J(t), when integrated,
-%gives the same polarization as the King-Smith/Vanderbilt Berry phase
-%formula. This supports the comparison presented in
-%section~\ref{sec:benchmarks}.]}
-%
-\section{\myblue{[Additional appendix if needed]}}
-\label{app:additional}
-
-%\myblue{[Placeholder. May be used for: spin-collinear extension of the
-%BCH scheme; extended orthogonalization proofs if needed beyond paper 1
-%appendix; or can be removed if not needed.]}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\newpage 
-
-\input{sec_theory_EM-jj_remaining}
-%\input{sec_theory}
-
-\input{sec_2_2_EM_interaction}
+%\section{\myblue{[Additional appendix if needed]}}
+%\label{app:additional}
+%
+%\input{sec_theory_EM-jj_remaining}
+%
+%\input{sec_2_2_EM_interaction}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Bibliography
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

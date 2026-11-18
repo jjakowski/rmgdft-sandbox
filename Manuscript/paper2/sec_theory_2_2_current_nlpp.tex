@@ -2,109 +2,68 @@
 \subsection{Current Operator and Nonlocal Pseudopotentials}
 \label{sec:current-nlpp}
 %--------------------------------------------------------------------
-
-For a periodic system in the homogeneous-field limit, the optical
-response is naturally formulated in terms of the macroscopic
-charge-current density.  We define
+For a periodic system in velocity gauge the optical response is  obtained from  the macroscopic  charge current density rather than from the
+dipole moment or polarization  vector, which for each spin channel, $\sigma=\{\uparrow, \downarrow \}$, is given by 
 \begin{equation}
-  J_\alpha(t)
-  =
-  \frac{1}{V_{\rm cell}}
-  \sum_{\mathbf k,\sigma}
-  w_{\mathbf k}\,
-  {\rm Tr}\!
-  \left[
-    \mathbf P_{\mathbf k}^{\sigma}(t)
-    \hat I_{\mathbf k,\alpha}^{\sigma}(t)
-  \right],
+  J^\sigma_\alpha(t)
+  = \frac{1}{V_{\rm cell}} \sum_{\mathbf k,\sigma} w_{\mathbf k}\, {\rm Tr}\!
+  \left[ \mathbf P_{\mathbf k}^{\sigma}(t) \hat I_{\mathbf k,\alpha}^{\sigma}(t) \right],
   \label{eq:macroscopic_current_density}
 \end{equation}
-where $V_{\rm cell}$ is the volume of the periodic simulation cell,
-which may be a primitive cell or a supercell, $w_{\mathbf k}$ are the
-normalized Brillouin-zone weights satisfying
+where $\alpha= \{x,y,z\}$, $V_{\rm cell}$ is the volume of the periodic simulation cell,
+ $w_{\mathbf k}$ are the normalized Brillouin-zone weights satisfying
 $\sum_{\mathbf k}w_{\mathbf k}=1$, $\mathbf P_{\mathbf k}^{\sigma}$ is
 the single-particle density matrix for spin channel $\sigma$, and
 \begin{equation}
   \hat I_\alpha(t)=q_e\hat v_\alpha(t)
+  =  q_e
+  \frac{\imath}{\hbar} \left[ \hat H_V(t),\hat r_\alpha \right].
   \label{eq:charge_current_operator_definition}
 \end{equation}
-is the charge-current operator.  The trace in
-Eq.~\eqref{eq:macroscopic_current_density} is taken over the propagated
-single-particle subspace at fixed $\mathbf k$ and spin.
+is the charge-current operator.  
+ The total macroscopic charge-current
+density is the sum over the two collinear spin channels,
+\begin{equation}
+  J_\alpha(t)
+  = \sum_{\sigma=\uparrow,\downarrow} J_\alpha^{\sigma}(t).
+  \label{eq:total_current_spin_sum}
+\end{equation}
+The trace in Eq.~\eqref{eq:macroscopic_current_density} is taken over the propagated
+single-particle subspace at fixed $\mathbf k$.
+The individual $J_\alpha^{\sigma}(t)$ may be analyzed separately
+to obtain spin-resolved optical response within the fixed collinear
+basis.
 
-The velocity operator is most cleanly defined before introducing the
-cell-periodic Bloch representation.  For the velocity-gauge Hamiltonian
-of Eq.~\eqref{eq:velocity_gauge_hamiltonian},
+
+The velocity operator $\hat v$ in Eq.~\eqref{eq:charge_current_operator_definition} is defined using Heisenberg 
+representation which for the velocity-gauge Hamiltonian, Eq.~\eqref{eq:H_VG}, is given by
 \begin{equation}
   \hat v_\alpha(t)
-  =
-  \frac{\imath}{\hbar}
-  \left[
-    \hat H_V(t),\hat r_\alpha
-  \right].
+  = \frac{\imath}{\hbar} \left[ \hat H_V(t),\hat r_\alpha \right].
   \label{eq:velocity_commutator_definition}
 \end{equation}
-Since the local potential commutes with the position operator, the
-Hamiltonian containing a local potential and a nonlocal pseudopotential
-gives
-\begin{equation}
-  \hat v_\alpha(t)
-  =
-  \frac{1}{m_e}
-  \left[
-    \hat p_\alpha
-    -
-    \frac{q_e}{c}A_\alpha(t)
-  \right]
-  +
-  \frac{\imath}{\hbar}
-  \left[
-    \hat V_{\rm NL}^{V}(t),\hat r_\alpha
-  \right].
-  \label{eq:velocity_operator_full}
-\end{equation}
-Equivalently,
-\begin{equation}
-  \frac{\imath}{\hbar}
-  \left[
-    \hat V_{\rm NL}^{V}(t),\hat r_\alpha
-  \right]
-  =
-  \frac{1}{\imath\hbar}
-  \left[
-    \hat r_\alpha,\hat V_{\rm NL}^{V}(t)
-  \right],
-  \label{eq:nlpp_velocity_commutator_equivalence}
-\end{equation}
-which fixes the sign convention for the nonlocal contribution.  Thus the
-formal charge-current operator is
+Since the local potential in the Hamiltoniain $\hat H_V(t)$ commutes with the position operator, only
+the  mechanical momentum $\pi'$ and non-local potential contribute to the charge current operator, giving
+%
+%Hamiltonian containing a local potential and a nonlocal pseudopotential gives
+%\begin{equation}
+%  \hat v_\alpha(t)
+%  = \frac{1}{m_e} \left[ \hat p_\alpha - \frac{q_e}{c}A_\alpha(t) \right]
+%  + \frac{\imath}{\hbar} \left[ \hat V_{\rm NL}^{V}(t),\hat r_\alpha \right].
+%  \label{eq:velocity_operator_full}
+%\end{equation}
+%The formal charge-current operator is
 \begin{equation}
   \hat I_\alpha(t)
-  =
-  q_e
-  \left\{
-  \frac{1}{m_e}
-  \left[
-    \hat p_\alpha
-    -
-    \frac{q_e}{c}A_\alpha(t)
-  \right]
-  +
-  \frac{\imath}{\hbar}
-  \left[
-    \hat V_{\rm NL}^{V}(t),\hat r_\alpha
-  \right]
-  \right\}.
+  = q_e \left\{ \frac{1}{m_e} \left[ \hat p_\alpha - \frac{q_e}{c}A_\alpha(t) \right]
+  + \frac{\imath}{\hbar} \left[ \hat V_{\rm NL}^{V}(t),\hat r_\alpha \right] \right\}.
   \label{eq:formal_charge_current_operator}
 \end{equation}
+where the quantity in curly bracket represents mechanical momentum operator.
 The explicit $A_\alpha(t)$ dependence of the kinetic term gives the
-usual diamagnetic contribution,
+ diamagnetic contribution,
 \begin{equation}
-  \hat I_{\alpha}^{\rm dia}(t)
-  =
-  -
-  \frac{q_e^2}{m_e c}
-  A_\alpha(t)\hat 1,
+  \hat I_{\alpha}^{\rm dia}(t) = - \frac{q_e^2}{m_e c} A_\alpha(t)\hat 1,
   \label{eq:diamagnetic_current_operator}
 \end{equation}
 while the nonlocal term is also $A$ dependent through the

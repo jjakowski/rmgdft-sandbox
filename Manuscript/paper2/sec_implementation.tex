@@ -129,7 +129,104 @@ Brillouin zone.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
+\begin{table*}[t]
+\centering
+\caption{
+Algorithmic comparison of two velocity-gauge RT-TDDFT propagation schemes.
+The impulse-$A$ column represents the formally gauge-consistent version of
+the scheme used in the present \texttt{RMG} implementation, in which the
+vector potential is nonzero only during the initial finite-time perturbation.
+The step-$A$ column represents the conventional velocity-gauge realization
+of an electric-field $\delta$ kick, for which the vector potential remains
+constant after the perturbation. In both schemes, the Hamiltonian,
+nonlocal pseudopotential, and current operator are evaluated consistently
+with the instantaneous $\mathbf A(t)$. The density matrix is propagated
+continuously in the velocity-gauge representation and is not separately
+gauge transformed when $\mathbf A(t)$ changes.
+}
+\label{tab:vg-algorithms}
 
+\renewcommand{\arraystretch}{1.30}
+\setlength{\tabcolsep}{8pt}
+
+\begin{tabular}{
+    p{0.23\textwidth}
+    p{0.34\textwidth}
+    p{0.34\textwidth}}
+\hline
+\textbf{Stage / quantity}
+&
+\textbf{Impulse-$\mathbf A$ scheme}
+&
+\textbf{Step-$\mathbf A$ scheme}
+\\
+\hline
+
+Initial state
+&
+$\mathbf A=0$, \quad
+$\hat V_{\mathrm{NL}}^{V}=\hat V_{\mathrm{NL}}$
+&
+$\mathbf A=0$, \quad
+$\hat V_{\mathrm{NL}}^{V}=\hat V_{\mathrm{NL}}$
+\\
+
+Perturbation
+&
+$\mathbf A(t)\neq0$, \quad
+$\hat V_{\mathrm{NL}}^{V}[\mathbf A(t)]$
+&
+switch to $\mathbf A_0$, \quad
+$\hat V_{\mathrm{NL}}^{V}[\mathbf A_0]$
+\\
+
+After perturbation
+&
+$\mathbf A=0$, \quad
+$\hat V_{\mathrm{NL}}$
+&
+$\mathbf A=\mathbf A_0$, \quad
+$\hat V_{\mathrm{NL}}^{V}[\mathbf A_0]$
+\\
+
+
+Diamagnetic current for t>0 
+&
+absent 
+&
+remains present 
+\\
+
+Total current for t>0
+&
+zero-field operator
+$\hat I_\alpha^{(0)}$
+&
+finite-$\mathbf A_0$ operator
+$\hat I_\alpha[\mathbf A_0]$
+\\
+
+%Density matrix
+%&
+%$\hat P(t)$ propagated continuously;
+%no additional gauge transformation
+%&
+%$\hat P(t)$ propagated continuously;
+%no additional gauge transformation
+%\\
+%
+%Density and KS potentials
+%&
+%continue evolving self-consistently
+%&
+%continue evolving self-consistently
+%\\
+
+\hline
+\end{tabular}
+\end{table*}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 A periodic RT-TDDFT calculation begins from a converged ground-state
 Kohn--Sham calculation.  For each sampled $\mathbf k$ point and
 collinear spin channel $\sigma$, the ground-state cell-periodic Bloch
