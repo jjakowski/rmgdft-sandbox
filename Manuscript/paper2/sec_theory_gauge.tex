@@ -196,6 +196,10 @@ states if observables transform as
   \label{eq:observable_rule}
 \end{equation}
 
+Below, we derive the implications  of Eq.~\eqref{eq:observable_rule} for the
+momentum, the TDKS Hamiltonian, and the nonlocal pseudopotential. The transformation  rules 
+are summarized based on  the  operator class in Appendix~\ref{app:gauge_rules}.
+
 %%%%%%%%%%%%%%%%%%%%
 
 \paragraph{Canonical and kinetic momentum.}
@@ -443,8 +447,85 @@ commutator.\cite{kleinman-bylander-1982}.}
 %invariance.\cite{IsmailBeigi-2001-EM,pickard-mauri-2001,Mattiat-Luber-2022}
 The commutator term $[\vb{\hat r},\hat V_{\mathrm{NL}}] $  in Eq.~\eqref{eq:VNL_linear} also  enters the
 nonlocal contribution to the velocity and current operators (see discussion  for Eq.~\eqref{eq:velocity_operator}
-and Sec.~\ref{sec:current}). 
+and Appendix~\ref{app:current}). 
 %Its treatment in the RMG perturbation is described in Sec.~\ref{sec:impl_perturbation}.
+
+
+%%%%%%%%%%%%%%%%%%
+%\paragraph{Summary of the transformation rules.}
+%All of the transformation rules above follow from the transformed operator
+%$\hat O' = \hat U_\chi\hat O\,\hat U_\chi^\dagger$, whose position-space kernel is
+%\begin{equation}
+%  O'(\vb{r},\vb{r}';t)
+%  = e^{\imath q_e\chi(\vb{r},t)/\hbar c}\;O(\vb{r},\vb{r}')\;
+%    e^{-\imath q_e\chi(\vb{r}',t)/\hbar c},
+%  \label{eq:kernel_rule}
+%\end{equation}
+%and its behavior depends only on the structure of the kernel. This
+%distinguishes the three classes of operators summarized in
+%Table~\ref{tab:gauge_operator_classes}. For multiplicative operators the two
+%phases are evaluated at the same point and cancel. For differential operators
+%the derivative also acts on the phase, which gives
+%Eq.~\eqref{eq:momentum_transform} in space and the time-derivative term of
+%Eq.~\eqref{eq:H_transformed} in time. For integral operators the two phases are
+%evaluated at different points, which gives Eq.~\eqref{eq:VNL_general}. Among
+%the integral operators, fixed operators, such as the projectors of
+%norm-conserving pseudopotentials and of DFT+$U$, must be transformed
+%explicitly, whereas orbital-dependent operators, such as Fock exchange in
+%hybrid functionals, are built from the transformed orbitals and acquire the
+%phase of Eq.~\eqref{eq:VNL_general} automatically.
+%
+%
+%
+%\begin{table*}[tb]
+%\caption{Behavior of operator classes under the gauge transformation
+%$\hat O\to\hat U_\chi\hat O\,\hat U_\chi^\dagger$,
+%$\hat U_\chi=\exp[\imath q_e\chi(\vb{r},t)/\hbar c]$. All rules follow from the
+%kernel transformation, Eq.~\eqref{eq:kernel_rule}.}
+%\label{tab:gauge_operator_classes}
+%\centering
+%\small
+%\setlength{\tabcolsep}{4pt}
+%\renewcommand{\arraystretch}{1.3}
+%% Each cell starts with \raggedright and rows end with \tabularnewline
+%% (plain \\ is redefined by \raggedright).
+%\begin{tabular}{p{0.175\textwidth}p{0.15\textwidth}p{0.18\textwidth}p{0.16\textwidth}p{0.16\textwidth}}
+%\hline
+%\raggedright Class
+%% & \raggedright Kernel $O(\vb{r},\vb{r}')$
+% & \raggedright Rule
+% & \raggedright Examples
+% & \raggedright Consequence \tabularnewline
+%\hline
+%\raggedright Multiplicative
+% & \raggedright $f(\vb{r})\,\delta(\vb{r}-\vb{r}')$
+% & \raggedright unchanged; the phases cancel
+% & \raggedright $\vb{r}$, $\rho$, $q_e\Phi$, $V^{\mathrm{loc}}_{\mathrm{ion}}$, $V_{\mathrm H}$, $V_{\mathrm{xc}}$
+% & \raggedright invariant \tabularnewline
+%\raggedright Differential (space)
+% & \raggedright derivatives of $\delta(\vb{r}-\vb{r}')$
+% & \raggedright $\vb{\hat p}\to\vb{\hat p}-(q_e/c)\nabla\chi$, Eq.~\eqref{eq:momentum_transform}
+% & \raggedright $\vb{\hat p}$, $\hat{\boldsymbol{\pi}}$, $\hat T$
+% & \raggedright $\vb{A}\to\vb{A}+\nabla\chi$ \tabularnewline
+%\raggedright Differential (time)
+% & \raggedright ---
+% & \raggedright $\imath\hbar\partial_t\to\imath\hbar\partial_t+(q_e/c)\partial_t\chi$
+% & \raggedright TDKS time derivative
+% & \raggedright $\Phi\to\Phi-c^{-1}\partial_t\chi$, Eq.~\eqref{eq:H_transformed} \tabularnewline
+%\raggedright Integral (nonlocal)
+% & \raggedright general $V(\vb{r},\vb{r}')$
+% & \raggedright two-point phase, Eq.~\eqref{eq:VNL_general}
+% & \raggedright $\hat V_{\mathrm{NL}}$, DFT+$U$ projectors, Fock exchange
+% & \raggedright $[\hat{\vb{r}},\hat V]$ terms in $\hat H$ and current \tabularnewline
+%\hline
+%\end{tabular}
+%\end{table*}
+
+
+The transformation rules derived in this section for  different operators 
+are summarized in
+Appendix~\ref{app:gauge_rules} and Table~\ref{tab:gauge_operator_classes}.
+
 
 %%%%%%%%%%%%%%%%%
 \paragraph{Velocity-gauge Hamiltonian and density matrix.}

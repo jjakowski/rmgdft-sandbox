@@ -12,8 +12,8 @@
 %% Template: Manuscript/source/paper1_main.tex
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-%\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=twocolumn,9pt]{achemso}
-\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=onecolumn]{achemso}
+\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=twocolumn,9pt]{achemso}
+%\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=onecolumn]{achemso}
 
 \AtBeginDocument{\singlespacing}
 
@@ -34,6 +34,7 @@
 \usepackage[makeroom]{cancel}
 \usepackage{algorithm}
 \usepackage{algpseudocode}      % loads algorithmicx
+\usepackage{array}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Annotation color commands (consistent with paper 1)
@@ -59,13 +60,14 @@
   Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
 \alsoaffiliation{Computational Sciences and Engineering Division,
   Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
-%\email{jakowskij@ornl.gov}
+\email{jakowskij@ornl.gov}
 \phone{+1 865 574 6174}
 \altaffiliation{These authors contributed equally to this work}
 
 \author{Wenchang Lu}
 \affiliation{Department of Physics, North Carolina State University,
   Raleigh, NC 27695-8202, USA}
+\email{wlu2@ncsu.edu}
 \altaffiliation{These authors contributed equally to this work}
 
 \author{Liangbo Liang}
@@ -122,6 +124,13 @@ for Periodic and Spin-Polarized Materials%
 %% Document begins
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \begin{document}
+
+%\small
+\footnotesize
+%\scriptsize
+%\tiny
+
+
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Abstract — to be written last, after all sections are complete
@@ -193,6 +202,8 @@ with the forward transform  given as %and inverse transforms given respectively 
 %  \mathcal F\!\left[\frac{df}{dt}\right] = \imath\omega f(\omega).
 %  \label{eq:fourier_derivative}
 %\end{equation}
+for which $\mathcal F[df/dt]=\imath\omega f(\omega)$ and
+$\mathcal F[\delta(t)]=1/\sqrt{2\pi}$.
 We use Gaussian units with $\hbar$, $m_e$, $c$, and
 the electron charge $q_e = -e$ kept explicit. Atomic units
 ($\hbar = m_e = e = 1$) are adopted in Sec.~\ref{sec:implementation} for the
@@ -221,7 +232,8 @@ equations as implemented in RMG. %, where $c$ remains explicit.
 \section{Implementation} %------------------------------------------
 \label{sec:implementation}
 
-\input{sec_implementation}
+%\input{sec_implementation}
+\input{sec_implementation_new}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Simulations 
@@ -313,7 +325,7 @@ excitation, and plasmon dispersion.  Spatially structured scalar or
 vector perturbations would also connect to plasmonic excitation and
 energy-transfer problems, where the spatial profile of the perturbation
 can be as important as its frequency
-content.\cite{JCTC-2020,tao-2021}  Finite-$\mathbf q$ transverse
+content.\cite{JCTC-2020-ebeam,tao-2021}  Finite-$\mathbf q$ transverse
 electromagnetic perturbations and multipolar or chiroptical response
 represent related extensions, but they require operator and
 postprocessing developments beyond the homogeneous current-response
@@ -366,7 +378,8 @@ TG-DMR110037.
 %% Appendices
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \appendix
-\input{appendix_gauge-rules}
+\input{appendix_gauge-rules_slimmed}
+%\input{appendix_gauge-rules}
 \input{appendix_current}
 
 
@@ -382,8 +395,8 @@ TG-DMR110037.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \balance
 %\bibliography{../source/references,./references-pap2,./references_to_verify}
-\bibliography{./references-pap2,./references_to_verify}
-%\bibliography{./references-pap2}
+%\bibliography{./references-pap2,./references_to_verify}
+\bibliography{./references-pap2}
 \balance
 
 \end{document}

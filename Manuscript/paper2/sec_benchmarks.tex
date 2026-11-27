@@ -7,36 +7,75 @@
 \section{Validation and Benchmarking} 
 \label{sec:results}
 
+In this section, we validate the implementation in two steps. First, we compare
+the length- and velocity-gauge responses of an isolated benzene molecule within
+\texttt{RMG} (Sec.~\ref{sec:benzene}), which tests the velocity-gauge kick and
+the current operator, including its nonlocal contribution. Next, we compare the
+optical spectra of periodic and spin-polarized systems with independent
+real-time calculations performed with \texttt{Octopus}
+(Sec.~\ref{sec:periodic_benchmarks}).
 
 
+The spectra in this section are obtained from the induced current or, for the
+length-gauge reference in Sec.~\ref{sec:benzene}, from the induced dipole
+moment. In both cases, the ground-state value is subtracted, the time series is
+multiplied by a damping function, and the Fourier transform is evaluated with
+Eq.~(1). Because the comparisons concern peak positions and spectral shapes,
+the spectra are shown in arbitrary units.
 
-\subsection{Length- and Velocity-Gauge Consistency: Benzene}
+%============================
+%  cp   ~/Development/RMG/./Inputs-examples/benzene/VG/spectra/out-benzene_LG-vs-VG.pdf  Figs/
+
+\subsection{Length- vs Velocity-Gauge Simulations of Benzene}
 \label{sec:benzene}
 
-.. benzene discussion and figure
+Here, we compare the velocity-gauge implementation with the length-gauge
+RT-TDDFT module of \texttt{RMG}\cite{jakowski-rmg-tddft-2025} for an isolated
+benzene molecule. For a finite system, the two gauges describe the same physics
+and must give the same absorption spectrum. In the length gauge, an
+electric-field $\delta$ kick gives the polarizability directly from the induced
+dipole moment, and the absorption spectrum is obtained from
+$-\mathrm{Im}\,\Delta\mu(\omega)$. 
+In the velocity gauge, the polarizability follows from the induced current, 
+Eq.~\eqref{eq:chi_sigma_def}, through Eqs.~\eqref{eq:sigma_chi}-
+\eqref{eq:E_of_A} and it is proportional
+to the current divided by $\omega^2$,
+$\chi_{\alpha\beta}(\omega)\propto\Delta J_\alpha(\omega)/\omega^{2}$.
+The two factors of $\omega^{-1}$ have different origins. One arises from the
+relation between the current and the polarization, Eq.~\eqref{eq:sigma_chi},
+and the other from the spectrum of the impulse field, Eq.~\eqref{eq:E_of_A}. 
 
-BENZENE FIGURE
 
-%\caption{
-Comparison of length- and velocity-gauge RT-TDDFT response for benzene
-within RMG.  The length-gauge result is obtained from the imaginary part
-of the Fourier-transformed induced dipole,
-$-\mathrm{Im}\,\Delta\mu(\omega)$.  For the present velocity-gauge
-impulsive perturbation, scaling the imaginary part of the
-Fourier-transformed current by a single factor of $1/\omega$ does not
-reproduce the frequency dependence of the length-gauge response,
-whereas scaling by $1/\omega^{2}$ gives close agreement over the
-relevant excitation-energy range.  Constant normalization factors are
-applied for comparison of spectral shapes.  A small low-frequency
-numerical background was removed prior to the $1/\omega^{2}$ scaling
-to prevent amplification of the residual near-zero-frequency response.
-The agreement is consistent with the two distinct frequency factors
-derived in Sec.~\ref{sec:rmg_vg_frequency_response}.
-%}
+%-----------------
+\begin{figure*}[ht!]
+  \centering
+	\includegraphics[width=0.68\columnwidth]{Figs/out-benzene_LG-vs-VG.pdf} 
+\caption{Absorption spectrum of benzene from length- and velocity-gauge RT-TDDFT
+in \texttt{RMG}. The length-gauge spectrum is $-\mathrm{Im}\,\Delta\mu(\omega)$,
+and the velocity-gauge spectrum is $-\mathrm{Im}\,\Delta J(\omega)/\omega^{2}$.
+Both spectra are scaled by constant factors for comparison of spectral shapes.}
+\label{fig:benzene}
+\end{figure*}
+%-----------------
+
+Figure~\ref{fig:benzene} shows that the two spectra agree closely over the
+relevant excitation-energy range.  The peak positions agree, whereas
+small differences in the relative peak intensities are expected, because the
+velocity-gauge kick contains only the kinetic momentum
+(Sec.~\ref{sec:implementation-perturbation-current}). Moreover, for a finite
+system the current and the dipole moment are related by $I(t)=d\mu(t)/dt$, which
+holds only if the current operator includes the nonlocal commutator of
+Eq.~\eqref{eq:impl_mnl}. Thus, the agreement also validates the nonlocal
+contribution to the current.
+
+
+
+
 %--------------------------------------------------------
 \subsection{Periodic Cross-Code Benchmarks}
+\label{sec:periodic_benchmarks}
 
-We first validate the periodic and spin-polarized RT-TDDFT
+Here, we validate the periodic and spin-polarized RT-TDDFT
 implementation in \texttt{RMG} by comparing current-derived optical
 spectra with independent real-time calculations performed with
 \texttt{Octopus}, an established real-space RT-TDDFT code for finite
@@ -96,7 +135,7 @@ benchmark.  The RMG calculation uses a non-spin-polarized monolayer
 slab with vacuum normal to the layer and dense in-plane k-point
 sampling.  Similar monolayer hBN tests have been used in recent
 periodic velocity-gauge RT-TDDFT implementation
-work.\cite{Hanasaki-2023}  The RMG and \texttt{Octopus} spectra show
+work.\cite{Hanasaki2023}  The RMG and \texttt{Octopus} spectra show
 a similar low-energy onset and similar dominant structures in the main
 spectral envelope, validating the two-dimensional periodic
 implementation and the in-plane current response for an insulating
