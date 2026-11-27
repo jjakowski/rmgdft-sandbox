@@ -1,0 +1,207 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Verification and testing}
+\label{ch:verification}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter describes the regression tests that come with the code,
+what they do and do not detect, and a set of physics tests that would
+have caught most of the known issues. The physics checks of a single
+spectrum (linearity, static limit, sum rule, Kramers--Kronig) are in
+Section~\ref{sec:pp-checks}; here we focus on tests of the code.
+
+%%====================================================================
+\section{Regression tests in the repository}
+\label{sec:ver-regression}
+%%====================================================================
+
+The TDDFT tests are in \file{tests/RMG_TDDFT/} and are registered in its
+\file{CMakeLists.txt}. Each test copies its directory, runs
+\texttt{mpiexec -n} \var{num_proc} \texttt{rmg input} once (ground state
+followed by TDDFT), and runs \file{check_tddft.py}
+(\file{cmake/tddfttest.cmake}; \loc{cmake/macro.cmake}{106--129}).
+Table~\ref{tab:ver-tests} lists them.
+
+\begin{table}[h]
+\centering
+\caption{Registered TDDFT regression tests (\upstreamcommit). All use
+\key{tddft_steps} $= 100$ and compare the current or dipole file.}
+\label{tab:ver-tests}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}L{2.6cm}L{1.6cm}L{1.3cm}X@{}}
+\toprule
+Test & Mode, $\kappa$ & $\bk$ mesh & $\Delta t$ & Layout, path \\
+\midrule
+\file{Si-8atom-gamma-double-scalapack} & \texttt{vector potential}, $10^{-3}\hat x$ & $1^3$ & 0.2 & block-cyclic, real \\
+\file{Si-8atom-gamma-double-tiledMM} & same & $1^3$ & 0.2 & tiled, real \\
+\file{Si-8atom-2x2x2-double-scalapack} & same & $2^3$ & 0.2 & block-cyclic, complex \\
+\file{Si-8atom-2x2x2-double-tiledMM} & same & $2^3$ & 0.2 & tiled, complex \\
+\texttt{benzene} & \texttt{electric field}, $10^{-3}\hat x$ & $1^3$ & 1.0 & default, real \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The directory \file{tests/RMG_TDDFT/CO2} contains a \texttt{TDDFT CVE}
+input (LCAO start, \key{tddft_steps} $= 20$, \key{max_md_steps} $= 5000$,
+zero field) but is not registered, so Ehrenfest dynamics has no
+regression test.
+
+\paragraph{What \file{check_tddft.py} compares.} Three files, each by the
+relative $L_1$ norm of the difference of columns 2--4,
+$\sum|\Delta|/\sum|\mathrm{ref}|$:
+\begin{enumerate}
+  \item \file{input.00_spin0_current.dat} (or \file{_dipole.dat}) against
+        the stored reference, tolerance $2\%$;
+  \item \file{Epsilon/absorb_spin0.dat} against its reference, tolerance
+        $1\%$. This file comes from \key{LOPTICS}, i.e.\ from the
+        ground-state calculation, not from TDDFT;
+  \item \file{Epsilon/epsilon_spin0.dat_ref} against itself
+        (lines 39--40 set both names to the reference file), which always
+        passes.
+\end{enumerate}
+The test passes if the output contains the string \texttt{pass}
+(\texttt{PASS\_REGULAR\_EXPRESSION}).
+
+\begin{checkcode}{Robustness of the test criterion}
+The regular expression \texttt{pass} matches any line of the test output,
+including the standard output of \texttt{rmg} that \file{tddfttest.cmake}
+does not redirect. Make \file{check_tddft.py} exit with a nonzero status
+on failure and test the exit status, or match \verb|^pass$|. Also set
+\verb|new_name = 'Epsilon/epsilon_spin0.dat'| in line 40.
+\end{checkcode}
+
+%%====================================================================
+\section{What the regression tests do not detect}
+\label{sec:ver-gaps}
+%%====================================================================
+
+A regression test compares a run with an earlier run of the same code.
+It detects changes, not errors: a reference generated with a bug encodes
+the bug. Three consequences for the present tests:
+\begin{itemize}
+  \item \textbf{No cross-layout comparison.} The two Si $2^3$ tests use
+        different references. These references differ from each other by
+        up to $7\%$ in the current, while the two $\Gamma$ references are
+        identical. Each test passes against its own reference, so
+        \ki{19} is invisible. A test that compares the two layouts with
+        each other would have failed.
+  \item \textbf{No reference for the sign of the propagator.} All complex
+        paths except the GPU tiled one share the sign of \ki{18}. The
+        linear response of a time-reversal-symmetric $\bk$ set is
+        unaffected (\ki{18}), so the $10^{-3}$
+        kick of the tests cannot distinguish the signs.
+  \item \textbf{Untested features.} Laser pulse, \texttt{EH pair},
+        \texttt{point charge}, Ehrenfest dynamics, restart, spin
+        polarization, non-orthogonal cells, and \key{dipole_correction}
+        have no test. Each of these has at least one known issue
+        (Chapter~\ref{ch:issues}).
+\end{itemize}
+
+%%====================================================================
+\section{Proposed tests}
+\label{sec:ver-proposed}
+%%====================================================================
+
+The tests below compare the code with itself under a change that must
+not change the result, or with an exact identity. They need no stored
+reference and are therefore not affected by bugs present when a
+reference was generated. Table~\ref{tab:ver-proposed} lists them with the
+known issues they detect.
+
+\begin{longtable}{@{}L{3.4cm}L{9.0cm}L{3.2cm}@{}}
+\caption{Proposed verification tests.}
+\label{tab:ver-proposed}\\
+\toprule
+Test & Procedure and expected result & Detects \\
+\midrule
+\endfirsthead
+\toprule
+Test & Procedure and expected result & Detects \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Layout invariance & Same input with \key{tddft_tiledMM} true and false,
+and with different numbers of processes. Currents must agree to
+round-off ($\sim10^{-10}$ relative). & \ki{19}, \ki{23} \\
+Kick-sign symmetry & Runs with $+\kappa$ and $-\kappa$. Half the sum is
+the even-order response; it must agree between the GPU tiled path and
+every other complex path, and between a $\Gamma$ supercell and the
+equivalent $\bk$ mesh. & \ki{18} \\
+Kick-strength scaling & Runs with $\kappa$ and $2\kappa$ for
+$\kappa\to0$. The response divided by $\kappa$ must converge; the
+effective impulse must equal the nominal one. & \ki{07}, \ki{09} \\
+Gauge consistency & Molecule in a large cell at $\Gamma$: absorption from
+\texttt{electric field} (dipole route) and from \texttt{vector potential}
+(current route) must agree to the discretization error. & \ki{10},
+\ki{17} \\
+Current--dipole identity & Finite system, \texttt{electric field} kick:
+the cell-integrated current must equal $d\mathbf D/dt$ at every step
+(continuity equation). Requires the current to be written in this mode;
+in \texttt{TDDFT CVE} it also tests $\mathbf M^{\mathrm{NL}}$.
+& \ki{15}, \ki{17}, \ki{20}, \ki{21} \\
+Instantaneous term & Insulator, \texttt{vector potential}: $C$ from
+Eq.~\eqref{eq:pp-C} must equal $-(\mathcal A_0/\sqrt{2\pi}\,c\Vcell)\,[N_e +
+\sum_{\mathrm{occ}}\langle\psi|\partial^2_{k_\alpha}\VNL(\bk)|\psi\rangle]$,
+the conductivity sum rule with the nonlocal correction
+$[\hat r_\alpha,[\VNL,\hat r_\alpha]] = \partial^2_{k_\alpha}\VNL(\bk)$, and
+$\mathcal A_0$ from Table~\ref{tab:pert-normalization}. &
+kick normalization (\ki{07}, \ki{09}), \ki{15} \\
+Rotation of the field & Field along $\hat x$, then along a rotated
+direction in a non-orthogonal cell; $\sigma$ must transform as a tensor.
+& \ki{01}, \ki{08}, \ki{16} \\
+Unitarity & Field-free propagation after the kick: $\mathrm{Tr}\,\Pmat$
+and the eigenvalues of $\Pmat$ must stay constant to the convergence
+threshold of the commutator series. & series truncation \\
+Time-step convergence & $\Delta t$ and $\Delta t/2$ over the same total
+time: the difference must scale as $\Delta t^2$. & \ki{07}, \ki{11},
+\ki{20} \\
+Energy conservation & Field-free propagation (after a kick) with
+\key{tddft_energy}: the total energy must be constant; Ehrenfest dynamics:
+electronic plus ionic kinetic energy must be constant, with a drift that
+scales as $\Delta t^2$. & \ki{24}, \ki{25}, \ki{26}, \ki{27} \\
+Restart & $2N$ steps in one run against $N + N$ steps with a restart:
+all output files must be identical. & \ki{03}, \ki{05} \\
+Spin & Spin-polarized run of a closed-shell system against the
+spin-unpolarized run: identical current and dipole. & \ki{13}, \ki{22} \\
+Ehrenfest limit & \texttt{TDDFT CVE} without perturbation from the ground
+state against Born--Oppenheimer dynamics with the same time step: the
+trajectories must agree for short times. & \ki{02}, \ki{04}, \ki{06},
+\ki{25}--\ki{27} \\
+\end{longtable}
+
+The CO$_2$ input is a natural starting point for the last two
+Ehrenfest tests once \key{max_md_steps} is reduced to a few tens of
+steps.
+
+%%====================================================================
+\section{Toy-model scripts}
+\label{sec:ver-scripts}
+%%====================================================================
+
+The directory \file{docs/manual/scripts/} contains short Python scripts
+that reproduce the matrix bookkeeping of the code for small model
+Hamiltonians. They need only NumPy and SciPy and run in seconds.
+
+\begin{table}[h]
+\centering
+\caption{Toy-model scripts of this manual.}
+\label{tab:ver-scripts}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}XL{1.5cm}@{}}
+\toprule
+Script & What it shows & KI \\
+\midrule
+\file{check_laser_At.py} & Closed-form $A(t)$ of the laser against direct
+quadrature of $E(t)$; wrong phase for $\omega_0\tau<10$ and opposite sign;
+the Faddeeva form is accurate for all $\omega_0\tau$. & \ki{11} \\
+\file{check_laser_scheme.py} & Response to the laser through the matrix
+bookkeeping of \func{tddft_md}: ratio $0.5000$ to the nominal pulse. & \ki{07} \\
+\file{check_bch_sign.py} & Pair $(\bk,-\bk)$ after a velocity-gauge kick:
+with the wrong sign, $J_{\mathrm{code}} = J_{\mathrm{odd}} - J_{\mathrm{even}}$
+exactly. & \ki{18} \\
+\file{check_complex_paths.py} & Self-consistent version with a local
+kernel; the four complex paths compared with the correct scheme,
+including the transposed $\Delta\Hmat$. & \ki{18}, \ki{19} \\
+\bottomrule
+\end{tabularx}
+\end{table}

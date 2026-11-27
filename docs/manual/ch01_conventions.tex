@@ -1,0 +1,400 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Conventions}
+\label{ch:conventions}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter collects the conventions that every later chapter relies
+on: how code references are written, which units and signs the code
+uses, how the density matrix and operator matrices are indexed and
+stored, which template types are instantiated, how orbitals are stored,
+and how matrices and processes are distributed. Most errors in
+translating between the theory and the code come from one of these
+points, so it is worth reading this chapter first.
+
+%%====================================================================
+\section{Code references}
+\label{sec:code-refs}
+%%====================================================================
+
+A reference of the form \loc{rmg_tddft.cpp}{472} means line 472 of that
+file in the primary commit \upstreamcommit\ of \upstreamrepo. Paths are
+abbreviated when the file name is unique; the full paths are listed in
+Table~\ref{tab:source-files} (Chapter~\ref{ch:flow}). A line range such
+as \loc{rmg_tddft.cpp}{426--444} denotes a block of code. References to
+other commits name the commit explicitly.
+
+\begin{agentnote}
+Line numbers drift with every commit. Before editing code on the basis
+of a reference in this manual, open the file at the cited line and
+confirm that the code still matches the description. When the code has
+moved, update the reference here and record the new commit in
+Appendix~\ref{app:changelog}. A quick way to locate a cited statement in
+a newer commit is to search for a distinctive identifier quoted in the
+text, for example \texttt{grep -n "VecPHmatrix(" TDDFT/RMG\_TDDFT/rmg\_tddft.cpp}.
+\end{agentnote}
+
+%%====================================================================
+\section{Units}
+\label{sec:units}
+%%====================================================================
+
+The code works in Hartree atomic units, $\hbar = m_e = e = 4\pi\varepsilon_0
+= 1$, with the speed of light $c \approx 137.036$ kept explicit. The
+electron charge is $q_e = -1$. The manuscript uses Gaussian units with
+$\hbar$, $m_e$, $c$ and $q_e = -e$ explicit; its equations become the
+code's equations by setting $\hbar = m_e = e = 1$ and $q_e = -1$.
+Table~\ref{tab:paper-code} lists the translations used most often.
+
+\begin{table}[h]
+\centering
+\caption{Translation of frequently used expressions from the manuscript
+(Gaussian units, $q_e = -e$ explicit) to the code (atomic units,
+$q_e = -1$).}
+\label{tab:paper-code}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Quantity & Manuscript & Code (atomic units) \\
+\midrule
+Minimal coupling & $\hat{\mathbf p} - (q_e/c)\Avec$ & $\hat{\mathbf p} + \Avec/c$ \\
+Field from potentials & $\Evec = -\nabla\Phi - c^{-1}\partial_t\Avec$ & same \\
+Length-gauge potential energy & $q_e\Phi = -q_e\,\Evec\cdot\br$ & $+\Evec\cdot\br$ \\
+Linear velocity-gauge term & $-(q_e/m_e c)\,\Avec\cdot\hat{\mathbf p}$ & $+c^{-1}\Avec\cdot\hat{\mathbf p}$ \\
+Gauge phase & $\exp[\iu q_e\chi/(\hbar c)]$ & $\exp(-\iu\chi/c)$ \\
+Shifted wave vector & $\bk_A = \bk - q_e\Avec/(\hbar c)$ & $\bk + \Avec/c$ \\
+Current operator & $\hat I_\alpha = q_e\hat v_\alpha$ & $-\hat v_\alpha$ \\
+Diamagnetic current (per electron) & $-q_e^2 A_\alpha/(m_e c)$ & $-A_\alpha/c$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Units of input and output quantities.} Times are in atomic
+units of time, $1~\mathrm{a.u.} = 24.1888~\mathrm{as}$; the input key
+\key{tddft_time_step} is in these units (default 0.2,
+\loc{ReadCommon.cpp}{681}). Electric fields are in
+$\mathrm{Ha}/(e\,a_0) = 5.1422\times10^{11}~\mathrm{V/m}$. The key
+\key{electric_field_tddft} is documented as an electric field in these
+units (\loc{ReadCommon.cpp}{1449}); in \texttt{vector potential} mode the
+same three numbers are used as the coefficient of the momentum matrix,
+which is discussed in Chapter~\ref{ch:perturbations}. The laser-pulse
+frequency in \key{tddft_laser_pulse_para} is read in eV and converted to
+Hartree (\loc{ReadCommon.cpp}{1840}); the pulse center $t_0$ and width
+$\tau$ are in atomic units of time. Energies written to the energy file
+are converted with the factor \var{ct.energy_output_conversion} selected
+by the key \key{energy_output_units} (\loc{rmg_tddft.cpp}{302--303}).
+
+\begin{knownissue}{01}{The frame of \texttt{electric\_field\_tddft} depends on \texttt{BerryPhase}}
+The input description says that \key{electric_field_tddft} is given
+``in reciprocal lattice direction''. The three values are, however,
+copied unchanged into the Cartesian array \var{ct.efield_tddft_crds}
+(\loc{ReadCommon.cpp}{1800--1802}). Only when \key{BerryPhase} is true
+are they converted, as a combination of unit reciprocal-lattice vectors
+(\loc{ReadCommon.cpp}{1834--1836}). For orthorhombic cells the two
+readings coincide; for non-orthogonal cells the direction of the
+perturbation depends on whether \key{BerryPhase} is set. The same
+holds on \texttt{explore} and \texttt{develop-Ehrenfest}.
+\end{knownissue}
+
+%%====================================================================
+\section{Signs and the Fourier convention}
+\label{sec:signs}
+%%====================================================================
+
+\paragraph{Potential energy of the electron.} The length-gauge
+perturbation is added to the electron potential energy as
+$+\Evec\cdot\br$ (\loc{init_efield.cpp}{75},
+\texttt{vnuc[idx] += rx*efield[0] + ...}). The force on an electron is
+then $-\Evec$, as required for a negative charge in the field $\Evec$.
+
+\paragraph{Sign of the time dependence.} The code integrates
+$\iu\,\dot{\Pmat} = [\Hmat, \Pmat]$ (Section~\ref{sec:index}), so a state
+of energy $\varepsilon$ evolves as $e^{-\iu\varepsilon t}$.
+
+\paragraph{Fourier convention.} The code itself performs no Fourier
+transform; it writes time series (Chapter~\ref{ch:output}). The manual
+and the manuscript use the symmetric transform
+$f(\omega) = (2\pi)^{-1/2}\int f(t)\,e^{-\iu\omega t}\,dt$
+(Section~\ref{sec:th-fourier}), for which a time derivative becomes a
+factor $+\iu\omega$ and a Dirac delta transforms to $(2\pi)^{-1/2}$.
+Response functions are ratios of two transforms and do not depend on the
+prefactor.
+
+%%====================================================================
+\section{Density matrix and operator matrices}
+\label{sec:index}
+%%====================================================================
+
+\paragraph{Active space and index offset.} The propagation uses a fixed
+basis of $\Nst$ ground-state Kohn--Sham orbitals per $\bk$ point and spin
+channel, $\{u_{a\bk}\}$ with $a = 0,\dots,\Nst-1$. Index $a$ of the
+active space corresponds to Kohn--Sham state $a + \Nstart$, where
+$\Nstart$ is the input key \key{tddft_start_state}. In the code
+$\Nst$ is the variable \var{numst} (\loc{rmg_tddft.cpp}{145--147}) and
+$\Nstart$ is \var{ct.tddft_start_state}. States below $\Nstart$ are
+frozen; states above $\Nstart + \Nst - 1$ are discarded
+(Chapter~\ref{ch:init}).
+
+\paragraph{Definition of the density matrix.} The density matrix is
+\begin{equation}
+  P_{ab}(t) = \langle u_a|\hat\rho(t)|u_b\rangle,
+  \qquad
+  \rho(\br,t) = \sum_{ab} u_a(\br)\,P_{ab}(t)\,u_b^*(\br)
+  \;+\;\text{frozen states},
+  \label{eq:P-convention}
+\end{equation}
+and an operator matrix is $O_{ab} = \langle u_a|\hat O|u_b\rangle$. With
+this convention the Liouville--von Neumann equation reads
+$\iu\,\dot P_{ab} = \sum_c (H_{ac}P_{cb} - P_{ac}H_{cb})$, i.e.\
+$\iu\,\dot{\Pmat} = [\Hmat,\Pmat]$, without transposes.
+
+\begin{theorylink}
+The density convention in Eq.~\eqref{eq:P-convention} is the one
+implemented in \func{GetNewRho_rmgtddft}. The routine forms
+$x_b(\br) = \sum_a u_a(\br)R_{ab}$ with a non-transposed
+\func{rmg::gemm} (\loc{GetNewRho_rmgtddft.cpp}{198--199}, CPU path;
+130--131 on GPUs) and accumulates $\mathrm{Re}\sum_b u_b(\br)\,x_b^*(\br)$
+(\loc{GetNewRho_rmgtddft.cpp}{209}). For a Hermitian $R$ this equals
+$\sum_{ab} u_a R_{ab} u_b^*$. Here $R = \Pmat - \Pmat^{(0)}$, the change of
+the density matrix relative to the diagonal ground-state occupations,
+which are subtracted at \loc{GetNewRho_rmgtddft.cpp}{195}; the
+ground-state density is added afterwards (Chapter~\ref{ch:propagation}).
+\end{theorylink}
+
+\paragraph{Storage order.} All matrices are stored column-major
+(Fortran order): element $(a,b)$ of a matrix with leading dimension
+\var{lda} is at offset \texttt{a + b*lda}. The operator matrices are built
+with a conjugate-transpose \func{rmg::gemm}, for example
+$\langle\partial_\alpha u_a|u_b\rangle$ in \loc{VecPmatrix.cpp}{155}
+and $\langle u_a|\hat H|u_b\rangle$ in \func{HSmatrix}, so element $(a,b)$
+is $\langle u_a|\hat O|u_b\rangle$ as in the definition above.
+
+\paragraph{Traces.} Expectation values are computed as
+\begin{equation}
+  \mathrm{Tr}[\Pmat\,\mathbf O] = \sum_{ab} P_{ba}\,O_{ab}
+  = \sum_{ab} P_{ab}^*\,O_{ab},
+  \label{eq:trace-zdotc}
+\end{equation}
+which is what \texttt{rmg\_zdotc(n2, Pn0, 1, Px, 1)} returns over the
+locally stored elements (for example \loc{rmg_tddft.cpp}{1341}); the
+partial sums are then added over \var{eldyn_comm}. The second equality
+uses the Hermiticity of $\Pmat$. For two Hermitian matrices the trace is
+exactly real, so the \texttt{std::real} applied in the code only removes
+rounding errors.
+
+\begin{agentnote}
+\texttt{rmg\_zdotc} conjugates its first argument. Passing the operator
+first and the density matrix second gives the complex conjugate of the
+trace, which has the same real part. Any new observable built from a
+non-Hermitian operator, for example a single commutator, must keep the
+order $(\Pmat, \mathbf O)$ and keep both real and imaginary parts.
+\end{agentnote}
+
+%%====================================================================
+\section{Template instantiations and data types}
+\label{sec:templates}
+%%====================================================================
+
+The driver is the class template \texttt{rmg::tddft<OrbitalType,
+MatrixType>} (\file{Headers/rmg_tddft.h}). \var{OrbitalType} is the
+type of the stored orbitals and \var{MatrixType} the type of the
+Hamiltonian and operator matrices. Three combinations are instantiated
+(\loc{rmg_tddft.cpp}{57--90}); which one runs is decided in
+\loc{Main.cpp}{468--477} for plain TDDFT and in
+\loc{EhrenfestDynamics.cpp}{71--78} for Ehrenfest dynamics.
+
+\begin{table}[h]
+\centering
+\caption{Template instantiations of \texttt{rmg::tddft}. \var{ct.is_gamma}
+is true for a single unshifted $\Gamma$ point without noncollinear spin
+(\loc{CheckSetDefault.cpp}{144--151}).}
+\label{tab:templates}
+\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+\var{OrbitalType} & \var{MatrixType} & Used when \\
+\midrule
+\texttt{double} & \texttt{double} & \var{ct.is_gamma} and \key{tddft_mode} is not \texttt{vector potential} \\
+\texttt{double} & \texttt{std::complex<double>} & \var{ct.is_gamma} and \texttt{vector potential} mode \\
+\texttt{std::complex<double>} & \texttt{std::complex<double>} & any other $\bk$ sampling, all modes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{The density matrix is always complex.} Even when
+\var{MatrixType} is \texttt{double}, the density-matrix buffers hold two
+real numbers per element: \var{Pn0_cpu} and \var{Pn1_cpu} are allocated
+with $2\,n_2$ doubles (\loc{rmg_tddft.cpp}{193--195}). The layout differs
+between the two cases:
+\begin{itemize}
+  \item \var{MatrixType} complex: interleaved \texttt{std::complex<double>}
+        elements.
+  \item \var{MatrixType} \texttt{double}: two consecutive real blocks,
+        first $\mathrm{Re}\,\Pmat$ and then $\mathrm{Im}\,\Pmat$, each with
+        $n_2$ elements. The real propagator relies on this layout
+        (\loc{commutp2.cpp}{274--277}); \func{MatDiagSet} and
+        \func{GetNewRho_rmgtddft} access only the first, real block.
+\end{itemize}
+The Hamiltonian in the real case is real symmetric, and the factor $-\iu$
+of the propagator is applied inside \func{commutp}
+(Chapter~\ref{ch:propagation}).
+
+\begin{agentnote}
+Never cast \var{Pn0_cpu} to \texttt{std::complex<double>*} when
+\var{MatrixType} is \texttt{double}: the second half of the buffer is
+$\mathrm{Im}\,\Pmat$, not the imaginary parts of interleaved elements.
+The current trace in \texttt{vector potential} mode can use the complex
+cast only because that mode always runs with complex \var{MatrixType}.
+\end{agentnote}
+
+\paragraph{Per-$\bk$ matrix buffers.} The matrices are members of the
+\texttt{Kpoint} object (\loc{Kpoint.h}{230--245}) and are allocated in
+the constructor (\loc{rmg_tddft.cpp}{190--215}). Their roles are listed
+in Table~\ref{tab:buffers}. Several buffers are reused as scratch space
+inside a time step; Chapter~\ref{ch:propagation} gives the full sequence.
+
+\begin{table}[h]
+\centering
+\caption{Matrix buffers per $\bk$ point and spin channel. $n_2$ is the
+number of locally stored elements (Section~\ref{sec:distribution}).}
+\label{tab:buffers}
+\small
+\begin{tabularx}{\textwidth}{@{}lp{2.6cm}X@{}}
+\toprule
+Buffer & Type, size & Role \\
+\midrule
+\var{Hmatrix_cpu} & \var{MatrixType}, $n_2$ & Hamiltonian at the end of the current step, $\Hmat(t+\Delta t)$, built incrementally in the self-consistent loop. \\
+\var{Hmatrix_0_cpu} & \var{MatrixType}, $n_2$ & $\Hmat(t)$, the Hamiltonian at the start of the step. \\
+\var{Hmatrix_1_cpu} & \var{MatrixType}, $n_2$ & Extrapolated guess for $\Hmat(t+\Delta t)$; holds the change between iterations during the convergence test. \\
+\var{Hmatrix_m1_cpu} & \var{MatrixType}, $n_2$ & $\Hmat(t-\Delta t)$ at the start of a step; then reused for the Magnus generator and for the potential-change matrix. \\
+\var{Pn0_cpu}, \var{Pn1_cpu} & $2n_2$ doubles & $\Pmat(t)$ and $\Pmat(t+\Delta t)$. \\
+\var{Pn0_mean} & $2n_2$ doubles & Trapezoidal time average of $\Pmat$ over one call of \func{tddft_md}, used for Ehrenfest forces. \\
+\var{Pxmatrix_cpu}, \var{Pymatrix_cpu}, \var{Pzmatrix_cpu} & complex, $n_2$ & Velocity-operator matrices (kinetic plus nonlocal part); \texttt{vector potential} mode only. \\
+\var{VecMatrix_cpu} & complex, $n_2$ & $\sum_\alpha\kappa_\alpha M^{\mathrm{kin}}_\alpha$ for the laser pulse (Chapter~\ref{ch:perturbations}). \\
+\var{Akick_cpu} & \var{OrbitalType}, $n_2$ & Matrix of the length-gauge or point-charge perturbation; modes other than \texttt{vector potential}. \\
+\var{BP_Xml} & \var{OrbitalType} & Berry-phase position matrix (Chapter~\ref{ch:output}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%====================================================================
+\section{Orbital storage and grids}
+\label{sec:orbitals}
+%%====================================================================
+
+\paragraph{Layout.} The orbitals of one $\bk$ point are stored in
+\var{Kpoint::orbital_storage} (\loc{Kpoint.h}{156}), state by state:
+state $s$ starts at offset \texttt{s*pbasis\_noncoll}. \var{pbasis} is the
+number of coarse-grid points in the real-space domain of the calling
+process, and \var{pbasis_noncoll} $=$ \var{pbasis} times
+\var{ct.noncoll_factor}, which is 2 for two-component spinors (spin-up
+block followed by spin-down block) and 1 otherwise. Each process
+therefore holds every orbital, but only on its own part of the grid.
+
+\paragraph{Cell-periodic functions.} For $\bk\neq0$ the stored functions
+are the cell-periodic parts $u_{n\bk}$ of the Bloch functions
+$\psi_{n\bk} = e^{\iu\bk\cdot\br}u_{n\bk}$. The momentum operator acting
+on $u$ is therefore $-\iu\nabla + \bk$; \func{VecPHmatrix} adds the
+$\iu\bk$ term to the gradient explicitly (\loc{VecPmatrix.cpp}{147--149}).
+
+\paragraph{Grid integrals.} A matrix element is the grid sum
+$\langle f|g\rangle = \dV\sum_{\mathbf g} f^*(\mathbf g)\,g(\mathbf g)$
+with $\dV = \Omega/(N_xN_yN_z)$ on the coarse grid, followed by a
+reduction over \var{pct.grid_comm}. In the code $\dV$ is the variable
+\var{vel}, passed as the scaling factor of \func{rmg::gemm}
+(\loc{VecPmatrix.cpp}{64}). Densities and local potentials live on the
+fine grid, with \var{FP0_BASIS} points per process
+(\loc{rmg_tddft.cpp}{114}); \func{GetVtotPsi} transfers potentials to the
+coarse grid on which the orbitals are defined.
+
+\paragraph{Other copies of the orbitals.} On GPU builds the orbitals are
+copied to \var{psi_dev} and, with \key{tddft_floatprecision}, also
+converted to single precision (\loc{rmg_tddft.cpp}{235--268}). For
+Ehrenfest dynamics, \var{prev_orbital_storage} keeps the basis of the
+previous ionic step (\loc{Kpoint.h}{159}, \func{save_wavefunctions}).
+
+%%====================================================================
+\section{Matrix distribution}
+\label{sec:distribution}
+%%====================================================================
+
+\paragraph{Number of propagated states.} The constructor sets
+$\Nst = N_{\mathrm{states}} - \Nstart$ and then rounds it down to a
+multiple of the number of processes in \var{pct.local_comm}
+(\loc{rmg_tddft.cpp}{145--147}, and again at 165 in tiled mode). The
+states removed by the rounding are the highest ones; their number is
+printed as ``Number of states discarded for TDDFT''
+(\loc{rmg_tddft.cpp}{284}).
+
+The matrices are distributed in one of two layouts, chosen by the input
+key \key{tddft_tiledMM} (default false, \loc{ReadCommon.cpp}{239}).
+
+\paragraph{ScaLAPACK block-cyclic layout (default).} A \texttt{Scalapack}
+object \var{Sp} distributes each $\Nst\times\Nst$ matrix in blocks of
+size \var{ct.scalapack_block_factor} (\loc{rmg_tddft.cpp}{176--183}).
+Each process stores a local \var{Mdim}$\times$\var{Ndim} array with
+leading dimension \var{mxllda} $=$ \texttt{desca[8]}, and $n_2 =
+$\,\var{Mdim}$\cdot$\var{Ndim}. Processes that do not take part in the
+process grid set $n_2 = 1$. The matrix communicator is
+\var{eldyn_comm} $=$ \texttt{Sp->GetComm()}. How many process groups
+share the work (\var{scalapack_groups}) depends on the subspace
+diagonalization driver and on \key{tddft_gpu}
+(\loc{rmg_tddft.cpp}{118--142}); with \key{tddft_gpu} true, every
+process holds full matrices.
+
+\paragraph{Tiled layout.} With \key{tddft_tiledMM} true, the matrix
+communicator \var{pct.local_comm} is the grid communicator, or the NCCL
+communicator on GPU builds (\loc{rmg_tddft.cpp}{148--173}). Each of its
+$n_p$ processes owns a block of $\Nst/n_p$ consecutive columns, all rows,
+stored column-major with leading dimension $\Nst$: process $r$ owns
+columns $r\Nst/n_p,\dots,(r+1)\Nst/n_p - 1$. Then \var{Mdim} $= \Nst$,
+\var{Ndim} $= \Nst/n_p$ and $n_2 = \Nst^2/n_p$. The local element of
+global row $i$ and local column $j$ is at offset \texttt{j*numst + i}
+(\loc{MatDiagSet.cpp}{59--61}).
+
+\paragraph{Conversions.} Full matrices are scattered to the distributed
+layout with \texttt{Sp->DistributeMatrix} or by copying the owned
+columns, and gathered with \texttt{Sp->GatherEigvectors} or
+\func{TiledM_to_glob}. The routine \func{gather_rho_matrix}
+(\loc{rmg_tddft.cpp}{1709--1794}) builds the full
+$N_{\mathrm{states}}\times N_{\mathrm{states}}$ density matrix, including the
+frozen states, for the force calculation; it sets the frozen diagonal
+elements to full occupation, 2 or 1 depending on \var{ct.nspin}
+(\loc{rmg_tddft.cpp}{1790--1792}).
+
+%%====================================================================
+\section{Spin channels, $\bk$ points, and processes}
+\label{sec:processes}
+%%====================================================================
+
+\paragraph{Process topology.} \func{InitPe4kpspin} arranges the processes
+of one image in a three-dimensional Cartesian grid of shape
+$(n_{\mathrm{spin}}, n_{\bk}, n_{\mathrm{grid}})$
+(\loc{InitPe4kpspin.cpp}{89--98}) and derives three communicators:
+\var{pct.spin_comm} along the first axis, \var{pct.kpsub_comm} along the
+second, and \var{pct.grid_comm} along the third (domain decomposition of
+the real-space grid). The rank in \var{pct.spin_comm} is \var{pct.spinpe}.
+
+\paragraph{Spin channels.} In a collinear spin-polarized calculation
+($n_{\mathrm{spin}} = 2$) each spin channel runs on its own group of
+processes, so each process propagates the matrices of one spin channel
+only. The two channels exchange their densities through
+\texttt{rho.get\_oppo()} before the exchange--correlation potential is
+evaluated (for example \loc{rmg_tddft.cpp}{1204}). Output files carry the
+spin index \var{pct.spinpe} in their names.
+
+\paragraph{$\bk$ points and weights.} Each process handles
+\var{ct.num_kpts_pe} $\bk$ points starting at the global index
+\var{pct.kstart}. The weights \var{kp.kweight} are normalized to unit sum
+(\loc{ReadKpoints.cpp}{130}); with \key{BerryPhase} the $\bk$ set and
+weights are generated by the Berry-phase setup instead
+(\loc{BerryPhase.cpp}{111}). $\bk$-summed quantities are reduced over
+\var{pct.kpsub_comm}.
+
+\begin{agentnote}
+Every quantity that is summed over $\bk$ points and matrix elements needs
+two reductions: one over \var{pct.kpsub_comm} (other $\bk$ points) and one
+over \var{eldyn_comm} (other parts of the distributed matrix); see
+\loc{rmg_tddft.cpp}{1350--1351}. Quantities that must be global over spin,
+such as the convergence error of the self-consistent loop, also need a
+reduction over \var{pct.spin_comm} (\loc{rmg_tddft.cpp}{1288}).
+\end{agentnote}

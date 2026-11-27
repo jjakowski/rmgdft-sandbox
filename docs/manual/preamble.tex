@@ -1,0 +1,141 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% preamble.tex -- packages, code-reference macros, and box styles
+%% for the RMG RT-TDDFT Theory-to-Code Reference Manual.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{physics}
+\usepackage{bm}
+\usepackage{array,booktabs,tabularx,longtable}
+\usepackage[shortlabels]{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,
+            linkcolor=blue!50!black,
+            citecolor=blue!50!black,
+            urlcolor=blue!50!black]{hyperref}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+%%--------------------------------------------------------------------
+%% Pinned code versions. Every file:line reference in this manual refers
+%% to \upstreamcommit unless a different commit is named explicitly.
+%%--------------------------------------------------------------------
+\newcommand{\upstreamrepo}{\texttt{RMGDFT/rmgdft}}
+\newcommand{\sandboxrepo}{\texttt{jjakowski/rmgdft-sandbox}}
+\newcommand{\upstreamcommit}{\texttt{de216c0}}
+\newcommand{\explorecommit}{\texttt{0076651}}
+\newcommand{\ehrenfestcommit}{\texttt{3db0b23}}
+\newcommand{\explorenewcommit}{\texttt{b9ce503}}
+\newcommand{\manualdate}{2026-11-18}
+
+%%--------------------------------------------------------------------
+%% Code-reference macros (\detokenize allows underscores in arguments)
+%%--------------------------------------------------------------------
+%% These use \nolinkurl (url package, loaded by hyperref): typewriter font,
+%% underscores allowed in the argument, and line breaks at / . _ -
+\makeatletter
+\g@addto@macro\UrlBreaks{\do\_\do\-}
+\makeatother
+\DeclareRobustCommand{\file}[1]{\nolinkurl{#1}}
+\DeclareRobustCommand{\func}[1]{\nolinkurl{#1()}}
+%% physics defines \var (variation); we do not use it and redefine it here
+\let\var\relax
+\DeclareRobustCommand{\var}[1]{\nolinkurl{#1}}
+\DeclareRobustCommand{\key}[1]{\nolinkurl{#1}}
+\DeclareRobustCommand{\loc}[2]{\nolinkurl{#1}:#2}
+\newcommand{\commit}[1]{\texttt{#1}}
+
+%%--------------------------------------------------------------------
+%% Code listings
+%%--------------------------------------------------------------------
+\lstdefinestyle{rmgcpp}{
+  language=C++,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue!60!black}\bfseries,
+  commentstyle=\color{green!40!black},
+  stringstyle=\color{orange!70!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=6pt,
+  backgroundcolor=\color{gray!6},
+  frame=single,
+  rulecolor=\color{gray!40},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+}
+\lstdefinestyle{plain}{
+  numbers=none,
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{gray!6},
+  frame=single,
+  rulecolor=\color{gray!40},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+}
+\lstset{style=rmgcpp}
+
+%%--------------------------------------------------------------------
+%% Boxes
+%%   knownissue : a confirmed difference between code and theory, or a bug.
+%%                Numbered KI-n; all are collected in Chapter 13.
+%%   checkcode  : a statement that should be verified by running or by a
+%%                closer reading before relying on it.
+%%   agentnote  : guidance for AI agents (and humans) working on the code.
+%%--------------------------------------------------------------------
+%% Usage:  \begin{knownissue}{07}{One-line title} ... \end{knownissue}
+%% The identifier (here 07) is permanent: assign the next free number once,
+%% never renumber, never reuse. Cite with \ki{07}. Register every new issue
+%% in the table of Chapter 13.
+\newtcolorbox{knownissue}[3][]{%
+  enhanced, breakable,
+  colback=red!3, colframe=red!55!black, coltitle=white,
+  fonttitle=\bfseries\small,
+  title={\hypertarget{KI-#2}{}Known issue KI-#2: #3}, before upper={\raggedright},
+  left=4pt, right=4pt, top=3pt, bottom=3pt, #1}
+\DeclareRobustCommand{\ki}[1]{\hyperlink{KI-#1}{KI-#1}}
+
+%% Usage:  \begin{checkcode}{One-line title} ... \end{checkcode}
+\newtcolorbox{checkcode}[2][]{%
+  enhanced, breakable,
+  colback=orange!4, colframe=orange!70!black, coltitle=white,
+  fonttitle=\bfseries\small,
+  title={Check in code: #2}, before upper={\raggedright},
+  left=4pt, right=4pt, top=3pt, bottom=3pt, #1}
+
+\newtcolorbox{agentnote}[1][]{%
+  enhanced, breakable,
+  colback=blue!3, colframe=blue!50!black, coltitle=white,
+  fonttitle=\bfseries\small,
+  title={For developers and AI agents}, before upper={\raggedright},
+  left=4pt, right=4pt, top=3pt, bottom=3pt, #1}
+
+\newtcolorbox{theorylink}[1][]{%
+  enhanced, breakable,
+  colback=gray!4, colframe=gray!55!black, coltitle=white,
+  fonttitle=\bfseries\small,
+  title={Theory link},
+  left=4pt, right=4pt, top=3pt, bottom=3pt, #1}
+
+%% Placeholder for chapters not yet written
+\newcommand{\plannedchapter}[2]{%
+  \begin{tcolorbox}[colback=gray!5,colframe=gray!50,
+    title={Planned content (batch #1)},fonttitle=\bfseries\small]
+  #2
+  \end{tcolorbox}}

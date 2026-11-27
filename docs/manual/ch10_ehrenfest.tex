@@ -1,0 +1,300 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Ehrenfest dynamics and forces}
+\label{ch:ehrenfest}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter audits the Ehrenfest implementation, \texttt{calculation\_mode
+= "TDDFT CVE"}, introduced upstream in commit \commit{079673b}
+(2026-08-31). Section~\ref{sec:flow-ehrenfest} gave the flow; here we
+examine the equations behind each step: the time lines of electrons and
+ions, the ionic integrator, the transfer of $\Pmat$ to the moving basis,
+the force expression, and energy conservation. The chapter collects the
+issues of the Ehrenfest path, including those found earlier
+(\ki{02}, \ki{04}, \ki{05}, \ki{06}, \ki{15}).
+
+%%====================================================================
+\section{The scheme}
+\label{sec:eh-scheme}
+%%====================================================================
+
+In Ehrenfest dynamics the ions move classically on the mean-field force
+of the time-dependent electronic state,
+\begin{equation}
+  M_I\ddot{\mathbf R}_I = \mathbf F_I(t)
+  = -\sum_{\bk}w_{\bk}\,\mathrm{Tr}\Big[\Pmat_{\bk}(t)\,\frac{\partial\Hmat^{\mathrm{core}}_{\bk}}{\partial\mathbf R_I}\Big]
+    - \int\rho(\br,t)\,\frac{\partial V_{\mathrm{loc}}}{\partial\mathbf R_I}\,d^3r
+    - \frac{\partial E_{\mathrm{II}}}{\partial\mathbf R_I},
+  \label{eq:eh-force}
+\end{equation}
+while the electrons follow the Liouville--von Neumann equation in the
+field of the moving ions. The code realizes this with frozen ions inside
+each ionic step:
+\begin{enumerate}
+  \item The ions are moved by one ionic step $\Delta t_{\mathrm{ion}}$
+        (\key{ionic_time_step}) with a Beeman-type predictor.
+  \item A ground-state calculation at the new positions provides a new
+        orbital basis.
+  \item $\Pmat$ is transferred to the new basis, and the electrons are
+        propagated for \key{tddft_steps} steps of
+        $\Delta t = \Delta t_{\mathrm{ion}}/N_{\mathrm{steps}}$ with the ions
+        held fixed.
+  \item The forces are computed from the time averages $\bar\rho$ and
+        $\bar\Pmat$ over these steps, and the ionic step is corrected.
+\end{enumerate}
+At fixed ionic positions the force of Eq.~\eqref{eq:eh-force} is linear in
+$\Pmat$ and $\rho$, so the force of the averages equals the average of the
+instantaneous forces. This is why one force evaluation per ionic step is
+enough.
+
+%%====================================================================
+\section{Time lines of electrons and ions}
+\label{sec:eh-time}
+%%====================================================================
+
+The first call of \func{tddft_md}, at the initial geometry
+(\loc{EhrenfestDynamics.cpp}{81--88}), propagates the electrons from
+$t = 0$ to $\Delta t_{\mathrm{ion}}$ with the ions at $\mathbf R(0)$ and
+returns the averaged force. In ionic step $n$ the predictor gives
+$\mathbf R(t_n)$, and \func{tddft_md} propagates the electrons from $t_n$ to
+$t_{n+1}$ with the ions fixed at $\mathbf R(t_n)$. The corrector then uses
+the returned force as $\mathbf F(t_n)$.
+
+\begin{knownissue}{25}{The force assigned to $t_n$ is the average over $[t_n, t_{n+1}]$}
+Because of the initial call, the electronic clock (the static
+\var{total_time}) runs one ionic step ahead of the ionic clock. The force
+used by the corrector as $\mathbf F(t_n)$ is the average over
+$[t_n, t_{n+1}]$ evaluated with the ions frozen at $\mathbf R(t_n)$, i.e.\
+approximately $\mathbf F(t_n + \Delta t_{\mathrm{ion}}/2)$. The resulting
+error in the coupling is of first order in $\Delta t_{\mathrm{ion}}$, while
+the integrator is designed for higher order. The ions also jump between
+steps while the electrons see piecewise-constant positions, which is a
+sudden approximation within each ionic step. \emph{Check:} if this offset dominates, the
+drift of $E_{\mathrm{TDDFT}} + T_{\mathrm{ion}}$ decreases only linearly with
+$\Delta t_{\mathrm{ion}}$. \emph{Fix:} center the electronic interval on $t_n$, i.e.\
+propagate from $t_n - \Delta t_{\mathrm{ion}}/2$ to $t_n + \Delta t_{\mathrm{ion}}/2$,
+or interpolate the positions inside the step.
+\end{knownissue}
+
+%%====================================================================
+\section{Ionic integrator}
+\label{sec:eh-integrator}
+%%====================================================================
+
+\func{EhrenfestDynamics} keeps the four most recent forces in
+\var{Atom.force[0..3]}, newest first; \func{tddft_md} shifts the history
+with \func{rotate_forces} before computing a new force
+(\loc{rmg_tddft.cpp}{1498}). With $\mathbf a_q = \mathbf F_q/M$
+(\loc{EhrenfestDynamics.cpp}{155--260}):
+\begin{align}
+  \text{predictor:}\quad & \mathbf R(t_n) = \mathbf R(t_{n-1}) + \Delta t_{\mathrm{ion}}\mathbf v(t_{n-1})
+    + \frac{\Delta t_{\mathrm{ion}}^2}{360}\big(323\mathbf a_0 - 264\mathbf a_1 + 159\mathbf a_2 - 38\mathbf a_3\big),
+    \label{eq:eh-pred}\\
+  \text{corrector:}\quad & \mathbf R(t_n) = \mathbf R(t_{n-1}) + \Delta t_{\mathrm{ion}}\mathbf v(t_{n-1})
+    + \frac{\Delta t_{\mathrm{ion}}^2}{360}\big(38\mathbf a_0 + 171\mathbf a_1 - 36\mathbf a_2 + 7\mathbf a_3\big),
+    \label{eq:eh-corr}\\
+  & \mathbf v(t_n) = \mathbf v(t_{n-1})
+    + \frac{\Delta t_{\mathrm{ion}}}{360}\big(135\mathbf a_0 + 285\mathbf a_1 - 75\mathbf a_2 + 15\mathbf a_3\big),
+    \label{eq:eh-vcorr}
+\end{align}
+where in the predictor $\mathbf a_0$ is the newest available force and in
+the corrector $\mathbf a_0$ is the force just computed at the predicted
+positions. The position coefficients sum to $\tfrac12$ and the velocity
+coefficients to 1, as required by Taylor expansion; the velocity
+corrector is the four-step Adams--Moulton formula. The corrected
+positions become the base for the next predictor, but the force is not
+re-evaluated at them (predict--evaluate--correct, without a second
+evaluation). The loop runs for \texttt{md\_steps} $= 1,\dots,$
+\key{max_md_steps}$-1$, i.e.\ one step fewer than requested.
+
+\begin{knownissue}{26}{The force history is not initialized}
+The four-term formulas are used from the first ionic step on. At that
+point \var{force[0]} is the force from the initial \func{tddft_md} call,
+\var{force[1]} the force of the preceding ground-state calculation (if
+any), and \var{force[2]}, \var{force[3]} whatever the arrays held, normally
+zero. With zeros the first predictor uses $(323 - 264)/360 \approx 0.16$
+instead of $\tfrac12$ of the acceleration, and the first velocity update
+uses $345/360$ of it. The error disappears after four steps but shifts
+the initial trajectory. \emph{Fix:} start with lower-order formulas, or fill
+the history with the initial force.
+\end{knownissue}
+
+%%====================================================================
+\section{Transfer of the density matrix to the new basis}
+\label{sec:eh-transfer}
+%%====================================================================
+
+After each ground-state calculation the orbitals $\{u'_b\}$ at the new
+positions differ from the previous ones $\{u_a\}$ by mixing, reordering,
+and phases. Step P6 of \func{tddft_md} (\loc{rmg_tddft.cpp}{815--925})
+computes the overlap $S_{ab} = \langle u_a|u'_b\rangle$ with \func{HSmatrix}
+from \var{prev_orbital_storage} and \var{orbital_storage}, and sets
+\begin{equation}
+  \Pmat' = \Smat^{-1}\Pmat\,\Smat,
+  \label{eq:eh-transfer-code}
+\end{equation}
+by forming $\Pmat\Smat$ and solving $\Smat\mathbf X = \Pmat\Smat$ with
+\texttt{zgesv} or \texttt{dgesv} on every process. The exact projection of
+the density operator onto the new basis is
+\begin{equation}
+  P'_{ab} = \langle u'_a|\hat\rho|u'_b\rangle = (\Smat^\dagger\Pmat\Smat)_{ab}.
+  \label{eq:eh-transfer-exact}
+\end{equation}
+The two agree when $\Smat$ is unitary, i.e.\ when the old and new active
+spaces span the same subspace.
+
+\begin{knownissue}{27}{The basis transfer $\Smat^{-1}\Pmat\Smat$ is not Hermitian}
+For a truncated active space $\Smat$ is not unitary.
+$\Smat^{-1}\Pmat\Smat$ then preserves the trace and the eigenvalues of
+$\Pmat$, but it is not Hermitian. Every later step assumes a Hermitian
+$\Pmat$: the density formula takes the real part
+(Section~\ref{sec:index}), the real propagator stores $\Pmat$ as a
+symmetric real part and an antisymmetric imaginary part
+(Section~\ref{sec:prop-bch}), and the trace of the current is real only
+for Hermitian matrices. The non-Hermitian part is therefore propagated
+incorrectly and partly discarded. $\Smat^\dagger\Pmat\Smat$ is Hermitian but
+loses the weight that leaves the active space. \emph{Fix:} use the Löwdin
+orthonormalized overlap $\tilde\Smat = \Smat(\Smat^\dagger\Smat)^{-1/2}$, which is
+unitary and closest to $\Smat$, and set $\Pmat' = \tilde\Smat^\dagger\Pmat\tilde\Smat$;
+monitor $1 - \mathrm{Tr}(\Smat^\dagger\Smat)/N_{\mathrm{states}}$ as a measure
+of the basis leakage.
+\end{knownissue}
+
+The transfer also embeds the active block at the wrong position when
+$\Nstart > 0$ and distributes the wrong array when states are discarded
+(\ki{06}), and the frozen diagonal of the embedded matrix is zero instead
+of the occupations. With $\Nstart = 0$ and no discarded states only
+\ki{27} remains.
+
+\paragraph{Rebuilt Hamiltonian.} After the transfer the code rebuilds the
+density, the potentials, and the full Hamiltonian in the new basis and
+sets $\Hmat_1 = \Hmat_0 = \Hmat_{-1}$ (\loc{rmg_tddft.cpp}{928--1029}). The
+extrapolation history is lost at every ionic step, which costs extra
+self-consistent iterations in the first electronic step, and the kicks
+of the constructor are erased (\ki{04}). The reference density is reloaded
+from the ground-state file, which must be the file the preceding
+ground-state calculation wrote (Section~\ref{sec:flow-ehrenfest}).
+
+%%====================================================================
+\section{Forces}
+\label{sec:eh-forces}
+%%====================================================================
+
+\paragraph{Averages.} \func{tddft_md} accumulates
+$\bar\rho = N^{-1}[\tfrac12\rho_0 + \rho_1 + \dots + \tfrac12\rho_N]$ and the
+same average $\bar\Pmat$ (\loc{rmg_tddft.cpp}{1038--1043, 1436--1442,
+1480--1486}). Since $\Pmat$ is transferred between ionic steps, both
+averages refer to the basis of the current step.
+
+\paragraph{Nonlocal force.} The nonlocal force is
+$-\mathrm{Tr}[\bar\Pmat\,\partial\VNL/\partial\mathbf R_I]$ with
+$\partial\VNL/\partial\mathbf R_I = \sum(|\partial\beta\rangle D\langle\beta| + \text{h.c.})$.
+The routine \func{Force} evaluates
+$\sum_jf_j\,2\,\mathrm{Re}\,\langle\psi_j|\partial\beta\rangle D\langle\beta|\psi_j\rangle$
+for occupied orbitals. The driver reuses it for a density matrix as
+follows (\loc{rmg_tddft.cpp}{1500--1515}):
+\begin{enumerate}
+  \item \func{gather_rho_matrix} builds the full
+        $N_{\mathrm{states}}\times N_{\mathrm{states}}$ matrix $\bar\Pmat$,
+        with the frozen states set to full occupation.
+  \item \func{save_sint} saves the projections $\langle\beta|\psi_i\rangle$ and
+        \func{rotate_sint} replaces them by
+        $\langle\beta|\tilde\psi_j\rangle = \sum_i\langle\beta|\psi_i\rangle\bar P_{ij}$
+        (\file{rmg_rotate_sint.cpp}).
+  \item All occupations are set to 1, and \func{Force} is called. It
+        combines the derivative projections $\langle\partial\beta|\psi_j\rangle$,
+        computed from the unrotated orbitals, with the rotated
+        projections, which gives
+        $\sum_{ij}\bar P_{ij}\langle\psi_j|\partial\beta\rangle D\langle\beta|\psi_i\rangle + \text{c.c.}
+        = \mathrm{Tr}[\bar\Pmat\,\partial\VNL]$.
+  \item The projections and occupations are restored.
+\end{enumerate}
+The local and core-correction parts use $\bar\rho$, but the
+exchange--correlation potential passed to \func{Force} is that of the last
+step, not its average. For $\Gamma$-point (real) runs only the real part of
+$\bar\Pmat$ enters, which is correct because the force operator is real
+symmetric.
+
+\paragraph{Symmetrization.} For $\bk\ne0$, \func{Force} symmetrizes the
+forces with the crystal symmetry (\loc{Force.cpp}{212--216}). A
+perturbation that breaks the symmetry (an electron--hole pair at a
+general $\bk$ point, or a field) must be accompanied by a symmetry setting
+that allows the resulting forces.
+
+\begin{agentnote}
+\texttt{AVERAGE\_FORCES} (\loc{rmg_tddft.cpp}{55}) is 0. If it is set to 1,
+\func{Force} is called at every electronic step and averaged with
+\func{update_avg_forces}, but those forces are evaluated after each step,
+i.e.\ at $t_1,\dots,t_N$, and weighted as if they were at $t_0,\dots,t_{N-1}$
+(\file{Headers/ION.h}, \func{update_avg_forces}, \func{finalize_avg_forces}).
+The default path, with the averaged density matrix, is both cheaper and
+correctly weighted.
+\end{agentnote}
+
+\begin{checkcode}{Basis-dependence terms of the force}
+The force of Eq.~\eqref{eq:eh-force} is the Hellmann--Feynman force of the
+current state. In a truncated active space that is rebuilt from
+ground-state orbitals at every ionic step, the energy also depends on the
+positions through the basis, and the Hellmann--Feynman force misses the
+corresponding terms. They vanish for a complete active space. Verify
+energy conservation as a function of the number of unoccupied states.
+\end{checkcode}
+
+%%====================================================================
+\section{Energy conservation and output}
+\label{sec:eh-energy}
+%%====================================================================
+
+After each ionic step the log contains a line
+\begin{lstlisting}[style=plain]
+ @CVE  md_step  E  T_ion  E+T_ion  T
+\end{lstlisting}
+with $E$ = \var{ct.TOTAL} (\loc{EhrenfestDynamics.cpp}{270--271}).
+\var{ct.TOTAL} is set by \func{tddft_energy} only when \key{tddft_energy} is
+true; otherwise it holds the ground-state energy of the last quench, and
+$E + T_{\mathrm{ion}}$ is not the conserved quantity of Ehrenfest dynamics.
+Even with \key{tddft_energy}, $E$ refers to the end of the electronic
+interval and $T_{\mathrm{ion}}$ to the corrected velocities at $t_n$
+(\ki{25}), and the terms of $E$ themselves are at different times
+(\ki{24}).
+
+\begin{agentnote}
+Run Ehrenfest dynamics with \key{tddft_energy} $=$ true and monitor the
+energy file together with the ionic kinetic energy from the log. The
+ground-state calculation at every ionic step also writes the full
+ground-state restart and an \file{_init} copy (\loc{Quench.cpp}{118, 601}),
+which dominates the I/O of long runs, and no TDDFT restart data are ever
+written (\ki{05}).
+\end{agentnote}
+
+%%====================================================================
+\section{Summary of the Ehrenfest path}
+\label{sec:eh-summary}
+%%====================================================================
+
+\begin{table}[h]
+\centering
+\caption{Issues that affect \texttt{TDDFT CVE} runs.}
+\label{tab:eh-issues}
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Issue & Effect \\
+\midrule
+\ki{02} & Classical MD continues into an Ehrenfest run \\
+\ki{04} & Kicks are erased; only \texttt{EH pair} and the laser perturb the electrons \\
+\ki{05} & No TDDFT restart data; run cannot be continued \\
+\ki{06} & $\Pmat$ misplaced for $\Nstart > 0$ or discarded states \\
+\ki{15} & Nonlocal current correction is zero \\
+\ki{25} & Force at $t_n$ is the average over $[t_n, t_{n+1}]$ \\
+\ki{26} & Force history not initialized; first four steps biased \\
+\ki{27} & Non-Hermitian $\Pmat$ after the basis transfer \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The only Ehrenfest input in the repository, \file{tests/RMG_TDDFT/CO2},
+has a zero perturbation and is not registered in the test suite
+(Chapter~\ref{ch:verification}). Before production use, the path needs a
+test of energy conservation for a small molecule with an electron--hole
+excitation, run with $\Nstart = 0$ and all states propagated, at several
+values of $\Delta t_{\mathrm{ion}}$ and of the number of unoccupied states.

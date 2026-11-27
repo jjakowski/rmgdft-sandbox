@@ -1,0 +1,544 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Program flow}
+\label{ch:flow}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter follows a run of the TDDFT module of
+\texttt{RMG}~\cite{rmg-dft-2024,jakowski-rmg-tddft-2025} from the input
+file to the last time step. We first show how the driver is entered, then list the steps of
+the constructor and of one call of \func{tddft_md} with their line
+ranges, and finally describe how Ehrenfest dynamics wraps the same
+driver. The physics of each step is treated in later chapters; here we
+fix the order of operations, which is where many subtle errors hide.
+All references are to \upstreamcommit.
+
+%%====================================================================
+\section{Entry points}
+\label{sec:entry}
+%%====================================================================
+
+The calculation mode is selected by the input key
+\key{calculation_mode}. Two values start the delocalized-orbital TDDFT
+driver (\loc{InputOpts.cpp}{105--107}):
+\begin{itemize}
+  \item \texttt{"TDDFT"} (internal value 10, \var{TDDFT}): electron dynamics
+        with fixed ions;
+  \item \texttt{"TDDFT CVE"} (internal value 12, \var{TDDFT_CVE}):
+        Ehrenfest dynamics, i.e.\ electron dynamics coupled to classical
+        ions in the microcanonical (constant $N$, $V$, $E$) ensemble.
+\end{itemize}
+The perturbation is selected by \key{tddft_mode}
+(\loc{InputOpts.cpp}{23--28}; constants in \loc{const.h}{262--266}).
+Table~\ref{tab:modes} lists the values. The mode \var{LASER_PAUSE} is
+defined but has no input string, so it cannot be selected.
+
+\begin{table}[h]
+\centering
+\caption{Values of \key{tddft_mode}. Chapter~\ref{ch:perturbations}
+describes each perturbation.}
+\label{tab:modes}
+\small
+\begin{tabularx}{\textwidth}{@{}lllX@{}}
+\toprule
+Input string & Constant & Value & Perturbation \\
+\midrule
+\texttt{electric field} (default) & \var{EFIELD} & 0 & length-gauge delta kick, $+\Evec\cdot\br$ \\
+\texttt{point charge} & \var{POINT_CHARGE} & 1 & potential of a Gaussian point charge \\
+\texttt{vector potential} & \var{VECTOR_POT} & 2 & velocity-gauge kick, or laser pulse with \key{tddft_laser_pulse} \\
+\texttt{EH pair} & \var{EH_PAIR} & 3 & initial electron--hole excitation \\
+--- & \var{LASER_PAUSE} & 4 & unused \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Dispatch in \file{Main.cpp}.} The \texttt{switch} on
+\var{ct.forceflag} in \file{RMG/Common/Main.cpp} handles both modes:
+\begin{itemize}
+  \item \texttt{case TDDFT} (\loc{Main.cpp}{462--478}). Unless
+        \key{restart_tddft} or \key{tddft_noscf} is set, a ground-state
+        calculation is run first with \texttt{Relax<OrbitalType>(0, ...)},
+        which with zero ionic steps is a single self-consistent quench.
+        Then a \texttt{rmg::tddft} object is constructed on the stack and
+        \func{tddft_md} is called once. The template arguments follow
+        Table~\ref{tab:templates}. The destructor runs when the object
+        goes out of scope at the end of the \texttt{case} block.
+  \item \texttt{case TDDFT\_CVE} (\loc{Main.cpp}{397--408}). The same
+        optional ground-state quench is followed by
+        \func{EhrenfestDynamics} (Section~\ref{sec:flow-ehrenfest}).
+\end{itemize}
+
+\begin{knownissue}{02}{Classical molecular dynamics falls through into Ehrenfest dynamics}
+The block for \texttt{MD\_CVE}, \texttt{MD\_CVT} and \texttt{MD\_CPT}
+ends with \func{MolecularDynamics} at \loc{Main.cpp}{396} and has no
+\texttt{break}. When classical molecular dynamics finishes, control falls
+through into \texttt{case TDDFT\_CVE}, runs another ground-state quench
+unless \key{restart_tddft} or \key{tddft_noscf} is set, and then starts
+\func{EhrenfestDynamics}. The \texttt{break} was lost when the Ehrenfest
+case was inserted in commit \commit{079673b} (2026-08-31); it is present
+on \texttt{explore}, \texttt{explore-new}, and \texttt{develop-Ehrenfest}.
+\emph{Fix:} add \texttt{break;} after line 396.
+\end{knownissue}
+
+\paragraph{Settings fixed before the driver starts.}
+\func{CheckSetDefault} adjusts three TDDFT-related settings
+(\loc{CheckSetDefault.cpp}{48, 213--224}):
+\begin{itemize}
+  \item \key{tddft_gpu} is forced to false on builds without CUDA or HIP.
+  \item The checkpoint interval \var{ct.checkpoint} (input key
+        \key{write_data_period}) is set to 500 steps when it is not
+        positive.
+  \item For \texttt{TDDFT CVE}, the electronic time step is overwritten:
+        $\Delta t = \Delta t_{\mathrm{ion}}/N_{\mathrm{steps}}$, with
+        $\Delta t_{\mathrm{ion}}$ the key \key{ionic_time_step} and
+        $N_{\mathrm{steps}}$ the key \key{tddft_steps}. In Ehrenfest runs
+        \key{tddft_steps} is therefore the number of electronic steps per
+        ionic step, and \key{tddft_time_step} is ignored.
+\end{itemize}
+The driver also requires norm-conserving pseudopotentials and stops
+otherwise (\loc{rmg_tddft.cpp}{305--308}).
+
+%%====================================================================
+\section{The \texttt{rmg::tddft} class}
+\label{sec:class}
+%%====================================================================
+
+The class is declared in \file{Headers/rmg_tddft.h} and implemented in
+\file{TDDFT/RMG_TDDFT/rmg_tddft.cpp}. Its public interface is small:
+\begin{itemize}
+  \item the constructor, which reads the ground state, builds the initial
+        Hamiltonian and density matrices, and applies the initial
+        perturbation;
+  \item \func{tddft_md}, which propagates for \key{tddft_steps} steps and,
+        in Ehrenfest runs, computes the ionic forces;
+  \item the destructor, which closes the output files, writes the TDDFT
+        restart file, and frees memory;
+  \item helper functions \func{tddft_energy_init}, \func{tddft_energy}
+        (in \file{rmg_tddft_energy.cpp}), \func{tstconv}, and
+        \func{gather_rho_matrix}.
+\end{itemize}
+The private members hold references to the ground-state potentials and
+densities passed in by \file{Main.cpp} (\var{vxc}, \var{vh}, \var{vnuc},
+\var{rho}, \var{rhocore}, \var{rhoc}), work arrays for the potentials
+of the previous self-consistent iteration (\var{vh_old}, \var{vxc_old},
+\var{vh_dipole_old}), the reference density \var{rho_ground}, the matrix
+dimensions and communicators of Section~\ref{sec:distribution}, file
+handles, and device pointers (\loc{rmg_tddft.h}{74--125}).
+
+\paragraph{State that outlives one call.} Two quantities persist across
+calls of \func{tddft_md}, which matters only for Ehrenfest dynamics where
+\func{tddft_md} is called once per ionic step:
+\begin{itemize}
+  \item \var{total_time} is a function-scope \texttt{static} variable
+        initialized to \var{pre_steps}$\cdot\Delta t$ on the first call
+        (\loc{rmg_tddft.cpp}{746}). It keeps increasing across calls, so
+        the time column of the output files is continuous.
+  \item The matrices stored in the \texttt{Kpoint} objects
+        (Table~\ref{tab:buffers}) keep their values, in particular
+        $\Pmat(t)$.
+\end{itemize}
+In contrast, the step counter \var{tot_steps} $=$ \var{pre_steps} $+$
+\var{tddft_steps} restarts at \var{pre_steps} on every call
+(\loc{rmg_tddft.cpp}{1055}).
+
+\paragraph{Hard-coded propagation parameters.} The self-consistent loop
+within a time step uses at most 10 iterations with threshold
+$10^{-8}$ on the largest change of a Hamiltonian matrix element
+(\loc{rmg_tddft.cpp}{1104--1106}). The commutator expansion uses
+threshold $10^{-8}$ and at most 100 terms (\loc{rmg_tddft.cpp}{1108--1109}).
+The propagator is selected by the member \var{Ieldyn} $= 1$
+(commutator expansion, \loc{rmg_tddft.h}{98}); the alternative
+\var{Ieldyn} $= 2$ (diagonalization) exists only for real matrices.
+None of these is an input key.
+
+%%====================================================================
+\section{Constructor}
+\label{sec:constructor}
+%%====================================================================
+
+The constructor spans \loc{rmg_tddft.cpp}{92--732}. Table~\ref{tab:ctor}
+lists its steps in order. Chapter~\ref{ch:init} discusses them in detail.
+
+\begin{longtable}{@{}L{0.9cm}L{1.9cm}L{12.9cm}@{}}
+\caption{Steps of the constructor \texttt{rmg::tddft::tddft()}.}
+\label{tab:ctor}\\
+\toprule
+Step & Lines & Action \\
+\midrule
+\endfirsthead
+\toprule
+Step & Lines & Action \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+C1 & 102--112 & Start the timer; with NCCL, create the NCCL communicator. \\
+C2 & 113--116 & Grid sizes: \var{FP0_BASIS} (fine grid), \var{pbasis}, \var{pbasis_noncoll} (coarse grid). \\
+C3 & 118--142 & Choose the number of ScaLAPACK process groups from \key{subdiag_driver} and \key{tddft_gpu}. \\
+C4 & 143--184 & Set $\Nst$; choose the tiled or block-cyclic layout; set \var{Mdim}, \var{Ndim}, $n_2$, \var{eldyn_comm}; create the \texttt{Scalapack} object \var{Sp} (Section~\ref{sec:distribution}). \\
+C5 & 186--217 & Allocate the per-$\bk$ matrices of Table~\ref{tab:buffers}; \var{matrix_size} $= n_2\cdot$\texttt{sizeof(MatrixType)}. \\
+C6 & 218--277 & GPU builds: device copies of the four Hamiltonian matrices and of $\Pmat$, and of the orbitals (\var{psi_dev}, optionally in single precision). CPU builds: host buffer \var{Pn1} and work array \var{work_cpu}. \\
+C7 & 279--288 & Print the numbers of frozen, propagated, and discarded states. \\
+C8 & 296--308 & Ground-state dipole and dipole-correction potential; energy units; stop unless norm-conserving pseudopotentials are used. \\
+C9 & 310--336 & Open the time-series files: \file{*_current.dat} (and \file{*_bp_dipole.dat} with \key{BerryPhase}) in \texttt{vector potential} mode, \file{*_dipole.dat} in \texttt{electric field} and \texttt{point charge} modes (Chapter~\ref{ch:output}). \\
+C10 & 339--358 & Read the ground state with \func{ReadData} from \key{input_wave_function_file}: \var{vh}, \var{rho_ground}, \var{vxc}, and the orbitals. With \key{tddft_energy}, compute the ground-state energy terms and open \file{*_totalE}. \\
+C11 & 362--410 & Initial Hamiltonian. \texttt{TDDFT CVE}: full matrix from \func{HSmatrix}. \texttt{TDDFT}: diagonal matrix of Kohn--Sham eigenvalues. Copy to $\Hmat_1$, $\Hmat_0$, $\Hmat_{-1}$. \\
+C12 & 412--416 & Initial density matrix: diagonal ground-state occupations, $\Pmat(0) = \mathrm{diag}(f_a)$. \\
+C13 & 426--444 & \texttt{electric field} or \texttt{point charge}: matrix $V_{ab}$ of the perturbing potential in \var{Akick_cpu}; add $V/\Delta t$ to $\Hmat_0$ and copy to $\Hmat_{-1}$ (Chapter~\ref{ch:perturbations}). \\
+C14 & 455--548 & \texttt{vector potential}: momentum matrices with \func{VecPHmatrix} (472); velocity-gauge kick added to $\Hmat_{-1}$ and $\Hmat_0$ unless a laser pulse is used (474--481; the test \texttt{pre\_steps == 0} is always true here, because \var{pre_steps} is read only in C16); nonlocal current matrices with \func{CurrentNlpp} (483); initial current $\mathrm{Tr}[\Pmat(0)\,\hat{\mathbf v}]$, which is nonzero for finite $\bk$ sampling (501--526); Berry-phase position matrix (509--521); file headers (529--547). \\
+C15 & 550--690 & \texttt{EH pair}: move occupation $f$ from a hole to an electron state in $\Pmat(0)$; rebuild density, potentials, and the full Hamiltonian; copy to $\Hmat_1$, $\Hmat_0$, $\Hmat_{-1}$. \\
+C16 & 692--704 & With \key{restart_tddft}: read $\Pmat$, $\Hmat$, $\Hmat_{-1}$, $\Hmat_0$, the potentials, and \var{pre_steps} from the TDDFT restart files (\key{input_tddft_file}), overwriting what C11--C15 stored in these arrays, including the kick. \\
+C17 & 706--731 & Create \file{TDDFT_OCC/} and open one occupation file per $\bk$ point; write the initial occupations. \\
+\end{longtable}
+
+\begin{knownissue}{03}{A restart truncates the time-series files}
+All output files of step C9, C10 and C17 are opened with mode
+\texttt{"w"} (\loc{rmg_tddft.cpp}{318, 324, 332, 352, 717}), also when
+\key{restart_tddft} is true. A restarted run therefore erases the
+current, dipole, energy and occupation data of the run it continues.
+Copy these files before restarting, or open them in append mode when
+\key{restart_tddft} is set.
+\end{knownissue}
+
+%%====================================================================
+\section{One call of \texttt{tddft\_md}}
+\label{sec:tddft-md}
+%%====================================================================
+
+\func{tddft_md} spans \loc{rmg_tddft.cpp}{736--1543}. It has a prologue,
+the time-step loop, and an epilogue that computes forces in Ehrenfest
+runs.
+
+\subsection{Prologue}
+
+\begin{longtable}{@{}L{0.9cm}L{1.9cm}L{12.9cm}@{}}
+\caption{Prologue of \texttt{tddft\_md()}.}
+\label{tab:md-prologue}\\
+\toprule
+Step & Lines & Action \\
+\midrule
+\endfirsthead
+\toprule
+Step & Lines & Action \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+P1 & 746 & \texttt{static} \var{total_time} (initialized only on the first call). \\
+P2 & 749--750 & Read \var{vh_old}, \var{rho_ground}, \var{vxc_old} again from \key{input_wave_function_file}. \\
+P3 & 753--778 & \texttt{vector potential}: recompute the momentum matrices and, with a laser pulse, $\sum_\alpha\kappa_\alpha M_\alpha$ in \var{VecMatrix_cpu}; recompute the nonlocal current matrices. Needed in Ehrenfest runs, where the orbitals change. \\
+P4 & 781--806 & GPU builds: copy the orbitals to the device. \\
+P5 & 808--811 & Zero the time-averaged density matrix \var{Pn0_mean}. \\
+P6 & 815--1030 & \texttt{TDDFT CVE} only: transfer $\Pmat$ to the new orbital basis (824--925); rebuild the density, the potentials, and the full Hamiltonian from the transferred $\Pmat$, and copy it to $\Hmat_1$, $\Hmat_0$, $\Hmat_{-1}$ (928--1029). \\
+P7 & 1032--1037 & With \key{tddft_energy}: energy terms at the start of the call. \\
+P8 & 1038--1043 & Start the trapezoidal averages: $\bar\rho = \rho/2$, $\bar{\Pmat} = \Pmat/2$. \\
+\end{longtable}
+
+\begin{knownissue}{04}{In Ehrenfest runs the delta-kick perturbation is erased}
+For \texttt{TDDFT CVE}, step P6 overwrites $\Hmat_0$ and $\Hmat_{-1}$
+with the Hamiltonian rebuilt from the density
+(\loc{rmg_tddft.cpp}{1025--1027}). This happens also in the first call,
+right after the constructor has added the kick to these matrices (step
+C13 for \texttt{electric field} and \texttt{point charge}, step C14 for
+\texttt{vector potential} without laser). The kick is therefore lost,
+and the electrons are not perturbed. Only perturbations that enter
+$\Pmat$ (\texttt{EH pair}) or that are added inside the time-step loop
+(the laser pulse, step S2) act in Ehrenfest runs. \emph{Fix:} apply the
+kick after step P6 on the first call, for example guarded by
+\var{total_time} $= 0$.
+\end{knownissue}
+
+\subsection{Time-step loop}
+
+Each pass of the loop \texttt{for(tddft\_steps = 0; ...)}
+(\loc{rmg_tddft.cpp}{1045--1478}) advances $\Pmat$ from $t$ to
+$t + \Delta t$. At entry, $\Hmat_0 = \Hmat(t)$ and
+$\Hmat_{-1} = \Hmat(t-\Delta t)$.
+
+\begin{longtable}{@{}L{0.9cm}L{1.9cm}L{12.9cm}@{}}
+\caption{One time step in \texttt{tddft\_md()}.}
+\label{tab:md-step}\\
+\toprule
+Step & Lines & Action \\
+\midrule
+\endfirsthead
+\toprule
+Step & Lines & Action \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+S1 & 1049--1061 & Trapezoidal weight (1, or $\tfrac12$ for the last step); \var{tot_steps}; zero the current. \\
+S2 & 1063--1101 & Laser pulse: add $A(t)\,\sum_\alpha\kappa_\alpha M_\alpha$ to $\Hmat_0$ and $\Hmat_{-1}$ (1075--1096). Extrapolate $\Hmat_1 = 2\Hmat_0 - \Hmat_{-1}$ as the first guess of $\Hmat(t+\Delta t)$ (1097). \\
+S3 & 1104--1111 & Parameters of the self-consistent loop and of the propagator. \\
+S4 & 1115--1297 & Self-consistent loop (predictor--corrector), at most 10 iterations: \\
+S4a & 1118--1138 & \quad Point to the host matrices, or copy them to the device. \\
+S4b & 1144 & \quad First-order Magnus generator~\cite{Magnus-1954} $\Om = \tfrac{\Delta t}{2}(\Hmat_0 + \Hmat_1)$, stored in \var{Hmatrix_m1_cpu}. \\
+S4c & 1148--1149 & \quad Propagate, $\Pmat(t+\Delta t) = e^{-\iu\Om}\,\Pmat(t)\,e^{\iu\Om}$, with \func{eldyn_ort} (Chapter~\ref{ch:propagation}). \\
+S4d & 1165--1204 & \quad New density $\rho = \rho_{\mathrm{ground}} + \sum_{ab}u_a(P - P^{(0)})_{ab}u_b^*$, summed over $\bk$ points. \\
+S4e & 1212--1245 & \quad Save the old potentials; compute $V_{\mathrm{xc}}$, $V_{\mathrm H}$, and the dipole correction; form the potential change $\Delta V$ since the last iteration. \\
+S4f & 1247--1266 & \quad Matrix of $\Delta V$ with \func{HmatrixUpdate}, stored in \var{Hmatrix_m1_cpu}. \\
+S4g & 1268--1284 & \quad $\Hmat \mathrel{+}= \Delta\Hmat$; convergence error $\max_{ab}|(\Hmat_1 - \Hmat)_{ab}|$; then $\Hmat_1 = \Hmat$. \\
+S4h & 1287--1296 & \quad Reduce the error over $\bk$ points and spin channels; print it. \\
+S5 & 1300--1328 & Dipole moment from $\rho$; with \key{tddft_energy}, energy terms. \\
+S6 & 1330--1352 & $\Pmat_0 \leftarrow \Pmat_1$; $\Hmat_{-1}\leftarrow\Hmat_0$; $\Hmat_0\leftarrow\Hmat_1$. In \texttt{vector potential} mode, current $\mathrm{Tr}[\Pmat\,\hat{\mathbf v}]$, reduced and symmetrized. \\
+S7 & 1354--1364 & Berry-phase polarization (\texttt{vector potential} with \key{BerryPhase}). \\
+S8 & 1366--1380 & Write current or dipole with time label \var{total_time} (Chapter~\ref{ch:output}). \\
+S9 & 1382--1397 & Write the occupations $P_{aa}$ near the valence band maximum. \\
+S10 & 1400--1432 & Every \var{ct.checkpoint} steps, write the TDDFT restart files. \\
+S11 & 1434 & \var{total_time} $\mathrel{+}= \Delta t$. \\
+S12 & 1436--1442 & Accumulate $\bar\rho$ and $\bar{\Pmat}$ with the trapezoidal weight. \\
+S13 & 1443--1477 & Forces at every step; compiled out (\texttt{AVERAGE\_FORCES} is 0, \loc{rmg_tddft.cpp}{55}). \\
+\end{longtable}
+
+\begin{theorylink}
+Steps S2--S4 implement the predictor--corrector scheme of
+Chapter~\ref{ch:propagation}: the Hamiltonian at the end of the step is
+first extrapolated linearly, then improved by recomputing it from the
+propagated density until it changes by less than $10^{-8}$. The matrix
+$\Hmat$ (\var{Hmatrix_cpu}) is never rebuilt from scratch in plain TDDFT
+runs; it accumulates the matrices of the potential changes, starting from
+the diagonal matrix of eigenvalues set in step C11. The external
+perturbations of steps C13 and C14 enter only $\Hmat_0$ and $\Hmat_{-1}$
+and are therefore absent from $\Hmat$.
+\end{theorylink}
+
+\subsection{Epilogue}
+
+After the loop, the averages are normalized,
+$\bar\rho = N_{\mathrm{steps}}^{-1}[\tfrac12\rho_0 + \rho_1 + \dots +
+\rho_{N-1} + \tfrac12\rho_N]$, and likewise $\bar{\Pmat}$
+(\loc{rmg_tddft.cpp}{1480--1486}). In \texttt{TDDFT CVE} runs, the force
+history is rotated and the forces are computed from $\bar\rho$ and
+$\bar{\Pmat}$ (\loc{rmg_tddft.cpp}{1489--1541}): \func{gather_rho_matrix}
+builds the full density matrix including the frozen states,
+\func{rotate_sint} rotates the projector overlaps
+$\langle\beta|\psi\rangle$ with it, and \func{Force} evaluates the
+Hellmann--Feynman and nonlocal forces. Chapter~\ref{ch:ehrenfest}
+audits this force expression.
+
+%%====================================================================
+\section{Destructor}
+\label{sec:destructor}
+%%====================================================================
+
+The destructor (\loc{rmg_tddft.cpp}{1545--1612}) frees the device
+buffers, closes the time-series and occupation files, writes the TDDFT
+restart files for every $\bk$ point (1578--1587), and frees the host
+matrices and \var{Sp}. In plain TDDFT runs it is called automatically
+when the stack object in \file{Main.cpp} goes out of scope.
+
+%%====================================================================
+\section{Ehrenfest dynamics}
+\label{sec:flow-ehrenfest}
+%%====================================================================
+
+\func{EhrenfestDynamics} (\file{RMG/Common/EhrenfestDynamics.cpp})
+couples the TDDFT driver to a Beeman-type predictor--corrector
+integrator for the ions that uses the forces of the current and the three
+previous ionic steps (\loc{EhrenfestDynamics.cpp}{155--158}). Its flow is:
+\begin{enumerate}
+  \item Save the orbitals as the reference basis with
+        \func{save_wavefunctions} (66).
+  \item Construct the TDDFT object with \texttt{new}, choosing the
+        template arguments as in Table~\ref{tab:templates} (69--78).
+  \item Call \func{tddft_md} once at the initial geometry, which provides
+        the initial forces (81--88).
+  \item For \texttt{md\_steps} $= 1,\dots,$\key{max_md_steps}$-1$
+        (168--280):
+  \begin{enumerate}
+    \item predict the ionic positions from the velocities and the force
+          history (178--200);
+    \item update the ionic potentials with \func{ReinitIonicPotentials}
+          (205);
+    \item run a ground-state quench at the new positions to obtain the new
+          orbital basis, then restore the previous density (209--219);
+    \item call \func{tddft_md}, which transfers $\Pmat$ to the new basis,
+          propagates for \key{tddft_steps} steps, and computes the
+          time-averaged forces (222--229);
+    \item correct the positions and velocities with the new forces
+          (241--260), and print the ionic kinetic energy and temperature
+          (263--276).
+  \end{enumerate}
+  \item Write a ground-state restart file with \func{WriteRestart} (282).
+\end{enumerate}
+The quench in step 4(c) calls \func{WriteRestart} on
+\key{output_wave_function_file} at its end (\loc{Quench.cpp}{601}),
+while step P2 of every \func{tddft_md} call reads
+\key{input_wave_function_file}.
+
+\begin{knownissue}{05}{Ehrenfest runs never write TDDFT restart data}
+The TDDFT object created in \loc{EhrenfestDynamics.cpp}{69--78} is never
+deleted, so the destructor of Section~\ref{sec:destructor} does not run:
+the final TDDFT restart files are not written, and the device and host
+buffers are not freed. The checkpoint write of step S10 does not help,
+because \var{tddft_steps} restarts at zero in each call and the
+checkpoint interval (default 500) is usually larger than the number of
+electronic steps per ionic step. The ground-state restart written at the
+end (step 5) does not contain $\Pmat$. An Ehrenfest run therefore cannot
+be continued. The time-series files are closed and flushed only by the
+normal program exit.
+\end{knownissue}
+
+\begin{agentnote}
+The ground state reaches the TDDFT driver through the file system, not
+through memory. \func{ReadData} reloads the potentials, the density
+\var{rho_ground}, \emph{and the orbitals} from
+\key{input_wave_function_file} in the constructor (step C10) and at the
+start of every \func{tddft_md} call (step P2), while the preceding
+ground-state calculation writes \key{output_wave_function_file}. The two
+keys must therefore name the same file; the defaults
+(\texttt{Waves/wave.out}, \loc{ReadCommon.cpp}{193, 218}) and all inputs in
+\file{Examples/} and \file{tests/RMG_TDDFT/} satisfy this. If they differ
+in an Ehrenfest run, every ionic step silently resets the orbitals and
+$\rho_{\mathrm{ground}}$ to those of the initial geometry while the ionic
+potentials move. A check that the two names agree, at least for
+\texttt{TDDFT CVE}, would remove this trap.
+\end{agentnote}
+
+\begin{knownissue}{06}{Basis transfer misplaces $\Pmat$ when frozen or discarded states exist}
+The transfer of $\Pmat$ to the new basis in step P6 embeds the
+$\Nst\times\Nst$ active-space matrix into an
+$N_{\mathrm{states}}\times N_{\mathrm{states}}$ array at rows and columns
+$0,\dots,\Nst-1$ (\loc{rmg_tddft.cpp}{859--866}), but the overlap matrix
+uses the global Kohn--Sham index. For $\Nstart > 0$ the active block
+should start at row and column $\Nstart$; as written, the active-space
+density matrix is multiplied with the overlaps of the wrong states. In
+addition, the block-cyclic branch distributes \var{Pmat_t0}, which has
+leading dimension $N_{\mathrm{states}}$, instead of the compact
+\var{Pmat_t1} (\loc{rmg_tddft.cpp}{917}); this is wrong whenever
+$\Nst < N_{\mathrm{states}}$. The tiled branch uses \var{Pmat_t1}
+correctly. The transfer is exact only for $\Nstart = 0$ and no discarded
+states. Chapter~\ref{ch:ehrenfest} discusses the transfer formula itself.
+\end{knownissue}
+
+%%====================================================================
+\section{Call graph}
+\label{sec:callgraph}
+%%====================================================================
+
+The listing below shows the routines called by the driver, in the order
+of a plain TDDFT run. Indentation shows nesting; the step labels refer to
+Tables~\ref{tab:ctor}--\ref{tab:md-step}.
+
+\begin{lstlisting}[style=plain]
+Main.cpp: case TDDFT
+  Relax<OrbitalType>(0, ...)                    ground-state quench (optional)
+  rmg::tddft<OrbitalType,MatrixType>::tddft()   constructor
+    ReadData()                                  C10  ground state from file
+    tddft_energy_init()                         C10  optional
+    HSmatrix()                                  C11  TDDFT CVE only
+    MatDiagSet()                                C11, C12
+    init_efield() | init_point_charge_pot()     C13
+    HmatrixUpdate()                             C13  kick matrix
+    VecPHmatrix()                               C14  momentum matrices
+    CurrentNlpp()                               C14  nonlocal current
+    Rmg_BP->tddft_Xml()                         C14  BerryPhase only
+    GetNewRho_rmgtddft(), compute_vxc(),
+      VhDriver(), HSmatrix()                    C15  EH pair only
+    ReadData_rmgtddft()                         C16  restart only
+  rmg::tddft::tddft_md()
+    ReadData()                                  P2
+    VecPHmatrix(), CurrentNlpp()                P3   vector potential
+    BetaProjector->project(), HSmatrix()        P6   TDDFT CVE: overlap
+    zgesv() | dgesv()                           P6   TDDFT CVE: transfer
+    GetNewRho_rmgtddft(), compute_vxc(),
+      VhDriver(), HSmatrix()                    P6   TDDFT CVE: rebuild H
+    loop over time steps
+      extrapolate_Hmatrix()                     S2
+      loop: self-consistent iterations
+        magnus()                                S4b
+        eldyn_ort()                             S4c
+          commutp()  | diagev()                      BCH expansion | diag.
+        GetNewRho_rmgtddft()                    S4d
+        compute_vxc(), VhDriver(),
+          get_dipole(), DipoleCorrection()      S4e
+        GetVtotPsi(), HmatrixUpdate()           S4e, S4f
+        tstconv()                               S4g
+      tddft_energy()                            S5   optional
+      MatDiagGet()                              S9
+      WriteData_rmgtddft()                      S10  checkpoint
+    gather_rho_matrix(), rotate_sint(), Force() TDDFT CVE: forces
+  rmg::tddft::~tddft()
+    WriteData_rmgtddft()                        final restart files
+\end{lstlisting}
+
+%%====================================================================
+\section{Source files}
+\label{sec:source-files}
+%%====================================================================
+
+\begin{longtable}{@{}L{5.4cm}L{10.3cm}@{}}
+\caption{Source files of the delocalized-orbital TDDFT module at
+\upstreamcommit, grouped by directory.}
+\label{tab:source-files}\\
+\toprule
+File & Contents \\
+\midrule
+\endfirsthead
+\toprule
+File & Contents \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{2}{@{}l}{\textit{Directory} \file{TDDFT/RMG_TDDFT/}} \\
+\file{rmg_tddft.cpp} & Constructor, \func{tddft_md}, destructor, \func{tstconv}, \func{gather_rho_matrix}. \\
+\file{rmg_tddft_energy.cpp} & \func{tddft_energy_init}, \func{tddft_energy}. \\
+\file{HSmatrix.cpp} & Full Hamiltonian and overlap matrices in the orbital basis. \\
+\file{HmatrixUpdate.cpp} & Matrix of a local potential (change), $\langle u_a|\Delta V|u_b\rangle$. \\
+\file{GetNewRho_rmgtddft.cpp} & Density from the density matrix. \\
+\file{VecPmatrix.cpp} & \func{VecPHmatrix}: momentum (gradient) matrices. \\
+\file{CurrentNlpp.cpp} & Nonlocal contribution $\iu[\VNL,\br]$ to the velocity matrices. \\
+\file{MatDiagSet.cpp} & \func{MatDiagSet}, \func{MatDiagGet}: diagonal of a distributed matrix. \\
+\file{init_point_charge_pot.cpp} & Potential of the \texttt{point charge} perturbation. \\
+\file{rmg_rotate_sint.cpp} & \func{rotate_sint}: projector overlaps for the forces. \\
+\file{CurrentOperator.cpp} & Alternative current operator; compiled but not called (\texttt{if(0)} at \loc{rmg_tddft.cpp}{485}). \\
+\file{TddftEnergy.cpp} & Free-function version of the energy routines; compiled but not called. \\
+\file{EpsilonMatrix.cpp} & Dielectric matrix; called from \func{Quench}, not part of the TDDFT driver. \\[3pt]
+\multicolumn{2}{@{}l}{\textit{Directory} \file{TDDFT/ELDYN/}} \\
+\file{Magnus.cpp} & \func{magnus}, \func{extrapolate_Hmatrix}, \func{tst_conv_matrix}. \\
+\file{eldyn_ort.cpp} & \func{eldyn_ort}: choice of propagator. \\
+\file{commutp2.cpp} & \func{commutp}: commutator (BCH) expansion of $e^{-\iu\Om}\Pmat e^{\iu\Om}$. \\
+\file{diagev2.cpp}, \file{dochol2.cpp}, \file{eldyn_nonort.cpp} & Propagation by diagonalization; non-orthogonal basis variant. \\[3pt]
+\multicolumn{2}{@{}l}{\textit{Directory} \file{TDDFT/IO_TDDFT/}} \\
+\file{ReadData_rmgtddft.cpp}, \file{WriteData_rmgtddft.cpp} & TDDFT restart files. \\[3pt]
+\multicolumn{2}{@{}l}{\textit{Directory} \file{TDDFT/ON_TDDFT/}} \\
+\file{OnTddft.cpp}, \file{HmatrixUpdate_on.cpp} & Localized-orbital driver (Section~\ref{sec:on-tddft}). \\[3pt]
+\multicolumn{2}{@{}l}{\textit{Other directories}} \\
+\file{Headers/rmg_tddft.h} & Declaration of \texttt{rmg::tddft}. \\
+\file{US_PP/init_efield.cpp} & Potential $+\Evec\cdot\br$ on the fine grid. \\
+\file{BerryPhase/BerryPhase.cpp} & \func{tddft_Xml}: Berry-phase position matrix. \\
+\file{RMG/Common/EhrenfestDynamics.cpp} & Beeman-type integrator for Ehrenfest dynamics. \\
+\file{RMG/Common/Main.cpp} & Dispatch on \key{calculation_mode}. \\
+\file{Input/ReadCommon.cpp}, \file{Input/InputOpts.cpp} & Input keys and their string values. \\
+\file{Misc/CheckSetDefault.cpp} & Defaults that depend on the calculation mode. \\
+\end{longtable}
+
+%%====================================================================
+\section{Localized-orbital TDDFT}
+\label{sec:on-tddft}
+%%====================================================================
+
+\texttt{RMG} also contains a TDDFT driver for its localized-orbital
+(order-$N$) code, \func{OnTddft} in \file{TDDFT/ON_TDDFT/OnTddft.cpp},
+called from \loc{ON/Common/Main.cpp}{215} when the localized-orbital
+executable runs with \texttt{calculation\_mode = "TDDFT"}. It builds the
+Hamiltonian and overlap matrices in the non-orthogonal localized basis,
+transforms them to an orthonormal basis, and then reuses the propagator
+of \file{TDDFT/ELDYN} (\func{magnus}, \func{extrapolate_Hmatrix},
+\func{eldyn_ort}) with its own restart routines in \file{TDDFT/IO_TDDFT}.
+It ignores \key{tddft_mode} and always applies the length-gauge kick of
+\func{init_efield}. This manual does not cover it further.
+
+%%====================================================================
+\section{Earlier versions}
+\label{sec:flow-legacy}
+%%====================================================================
+
+The order of operations in the constructor (momentum matrices, then the
+kick, then the nonlocal current matrices) is the same on \texttt{explore}
+(\explorecommit), \texttt{explore-new} (\explorenewcommit), and
+\texttt{develop-Ehrenfest} (\ehrenfestcommit). The Ehrenfest driver
+differs substantially: \texttt{develop-Ehrenfest} uses the earlier
+force implementation, and \texttt{explore-new} carries annotations of the
+refactored code. Chapter~\ref{ch:legacy} compares the versions.

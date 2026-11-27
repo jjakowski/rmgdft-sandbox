@@ -1,0 +1,143 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Earlier code versions}
+\label{ch:legacy}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter compares the four code versions named in the front matter,
+lists the upstream changes since the refactoring, and records what is
+known about the code used for the manuscript results. It is meant for
+reading old outputs and old annotations correctly, and for deciding
+which known issues apply to a given run.
+
+%%====================================================================
+\section{The four versions}
+\label{sec:leg-versions}
+%%====================================================================
+
+\begin{longtable}{@{}L{3.0cm}L{2.4cm}L{10.3cm}@{}}
+\caption{Code versions covered by this manual.}
+\label{tab:leg-versions}\\
+\toprule
+Branch & Commit, date & Structure \\
+\midrule
+\endfirsthead
+\toprule
+Branch & Commit, date & Structure \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\file{develop-Ehrenfest} (sandbox) & \ehrenfestcommit, 2026-02-19 &
+Legacy free function \func{RmgTddft} (\file{RmgTddft.cpp}) for
+\texttt{TDDFT}. The last commit, ``Add outer loop for TDDFT forces'',
+wraps the time loop in a loop over \key{max_tddft_md_steps}; no forces
+are computed yet. Ehrenfest dynamics is not functional. \\
+\texttt{explore} (sandbox) & \explorecommit, 2026-11-18 &
+Frozen pre-refactoring code with physics annotations in
+\file{RmgTddft.cpp}, \file{CurrentNlpp.cpp}, and \file{VecPmatrix.cpp}
+(the ``Rosetta Stone''), plus the manuscript sources and
+\file{docs/rmg_tddft_theory.tex}. \texttt{TDDFT} calls \func{RmgTddft};
+\texttt{TDDFT CVE} goes through \func{MolecularDynamics}, which calls
+\func{RmgTddft} once per velocity-Verlet step. \\
+\texttt{explore-new} (sandbox) & \explorenewcommit, 2026-05-26 &
+Upstream after the May 2026 refactoring, with the annotations re-mapped
+(\file{docs/tddft_refactor_mapping.tex}). The class \texttt{rmg::tddft}
+replaces \func{RmgTddft}; Ehrenfest dynamics goes through
+\func{MolecularDynamics} with persistent TDDFT objects, velocity Verlet,
+and forces from the averaged density matrix via \func{rotate_sint}. There
+is no basis transfer of $\Pmat$. \\
+\texttt{develop} (upstream) & \upstreamcommit, 2026-11-18 &
+Primary reference of this manual. Adds the electron--hole initial state,
+the laser pulse, the Beeman-type \func{EhrenfestDynamics} with basis
+transfer, and many fixes (Section~\ref{sec:leg-changes}). \\
+\end{longtable}
+
+\paragraph{From \func{RmgTddft} to \texttt{rmg::tddft}.} The refactoring
+split the 1245-line function into the constructor (setup, initial
+matrices, kick), \func{tddft_md} (time loop), and the destructor (output
+and restart), so that \func{tddft_md} can be called repeatedly from an
+ionic loop. The section-by-section mapping is in
+\file{docs/tddft_refactor_mapping.tex} on \texttt{explore-new}; the
+annotations in \file{RmgTddft.cpp} on \texttt{explore} can be located in
+the new code through Table~\ref{tab:ctor} and Table~\ref{tab:md-step}.
+
+%%====================================================================
+\section{Upstream changes since the refactoring}
+\label{sec:leg-changes}
+%%====================================================================
+
+Table~\ref{tab:leg-commits} lists the upstream commits after
+\explorenewcommit\ that change the TDDFT driver or its results. All are by
+the upstream developers.
+
+\begin{longtable}{@{}L{1.6cm}L{2.0cm}L{12.1cm}@{}}
+\caption{Upstream TDDFT commits after the refactoring, oldest first.}
+\label{tab:leg-commits}\\
+\toprule
+Commit & Date & Change \\
+\midrule
+\endfirsthead
+\toprule
+Commit & Date & Change \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\commit{67a8db3} & 2026-06-15 & Fix when states are discarded (\file{HSmatrix.cpp}, energy) \\
+\commit{f885ff5} & 2026-06-16 & \texttt{zgesv} instead of explicit inversion; broadcasts for consistency \\
+\commit{6c08bad} & 2026-06-16 & Electron--hole initial state (\texttt{EH pair}) \\
+\commit{9fece75} & 2026-06-17 & Fix when states are discarded (\file{commutp2.cpp}, \file{rmg_tddft.cpp}) \\
+\commit{9d4651b} & 2026-06-21 & Fix in the GPU version (\file{GetNewRho_rmgtddft.cpp}, \file{rmg_tddft.cpp}) \\
+\commit{c95dd15} & 2026-06-22 & Fixes, including a rewrite of the GPU commutator kernel \\
+\commit{160b2e9} & 2026-07-09 & Fixes of restart and Berry phase \\
+\commit{6aa39ff}, \commit{ed36c2f} & 2026-08-03 & Tiled layout for real matrices, also on GPUs \\
+\commit{092d54d} & 2026-08-04 & Fix of the \texttt{TDDFT CVE} initialization \\
+\commit{07b410f} & 2026-08-06 & Occupation time label changed from $(n+1)\Delta t$ to \var{total_time} (introduces the offset of \ki{20} for this file) \\
+\commit{cca3ac0} & 2026-08-09 & Restart fix \\
+\commit{c7a4898}, \commit{6d54811} & 2026-08-19/22 & \texttt{EH pair} input with the number of electrons \\
+\commit{079673b} & 2026-08-31 & Beeman Ehrenfest dynamics with basis transfer; loses the \texttt{break} of \ki{02} \\
+\commit{981dce7}, \commit{e8a87e3} & 2026-09-06/11 & Laser pulse; switch to the envelope form for $\omega_0\tau\ge10$ \\
+\commit{f9d4d66} & 2026-09-14 & Occupation files for all $\bk$ points in \file{TDDFT_OCC/} \\
+\commit{20185e3} & 2026-09-30 & NCCL fix \\
+\end{longtable}
+
+%%====================================================================
+\section{Known issues in each version}
+\label{sec:leg-issues}
+%%====================================================================
+
+The core routines \func{VecPHmatrix}, \func{CurrentNlpp}, \func{commutp},
+\func{HmatrixUpdate}, \func{get_dipole}, and \func{Symmetry::symm_vec} have
+the same code at the points discussed in this manual on all four
+versions, so the following issues apply to every version:
+\ki{01}, \ki{07}, \ki{08}, \ki{09}, \ki{10}, \ki{14}, \ki{16}, \ki{17}, \ki{18},
+\ki{19}, \ki{21}, and \ki{22}. The order ``momentum matrices, kick,
+nonlocal current matrices'' is also the same. The laser pulse
+(\ki{11}, \ki{12}) and \texttt{EH pair} (\ki{13}) exist only upstream;
+\ki{02}, \ki{06}, \ki{25}, \ki{26}, and \ki{27} concern the Beeman Ehrenfest
+code of \upstreamcommit.
+
+%%====================================================================
+\section{Provenance of the manuscript results}
+\label{sec:leg-provenance}
+%%====================================================================
+
+The NV$^-$ results of the periodic RT-TDDFT manuscript were produced in
+July 2026 with the refactored code (\texttt{rmg::tddft}). The July
+implementation notes were written against \texttt{explore-new} at
+\commit{6b1bd70}, which precedes \explorenewcommit. The benchmark inputs
+for Si, hBN, CrI$_3$, and H$_2$ are in
+\file{Manuscript/Resolution/Input_examples} on \texttt{explore}.
+
+\begin{checkcode}{Commit used for the production runs}
+Several upstream fixes in June 2026 concern code paths used by the NV
+runs: discarded states (\commit{67a8db3}, \commit{9fece75}), the GPU version
+(\commit{9d4651b}), and the GPU commutator kernel (\commit{c95dd15}). Record
+the commit and the build options (GPU or CPU, \key{tddft_tiledMM}) of each
+production run. If a run used code older than 2026-06-22 and discarded
+states (see ``Number of states discarded for TDDFT'' in its log) or used
+the GPU tiled path, compare one spectrum with the current code.
+\end{checkcode}
+
+Table~\ref{tab:ki-manuscript} in Chapter~\ref{ch:issues} lists which known
+issues can affect each benchmark of the manuscript.

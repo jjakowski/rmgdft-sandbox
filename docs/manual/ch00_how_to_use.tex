@@ -1,0 +1,108 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{How to use this manual}
+\label{ch:howto}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%====================================================================
+\section{Reading paths}
+\label{sec:howto-paths}
+%%====================================================================
+
+\paragraph{First-time reader.} Read Chapter~\ref{ch:conventions} for
+units, signs, and the storage convention of matrices, then
+Chapter~\ref{ch:theory} for the theory in the notation of the code, and
+Chapter~\ref{ch:flow} for the order in which the code does things. The
+remaining chapters can then be read as needed. A reader who wants
+spectra goes from there to Chapters~\ref{ch:perturbations},
+\ref{ch:output}, and~\ref{ch:postprocessing}, and checks
+Table~\ref{tab:ki-manuscript} for the issues that affect a given type of
+run.
+
+\paragraph{Developer changing the code.} Start from the function in
+Appendix~\ref{app:index}, which points to the chapter that describes it.
+Each chapter gives the formula implemented, the file and line, the
+template variants, and the known issues of that code path. Before
+changing a routine, read the issue boxes of its chapter and the patches
+in Section~\ref{sec:ki-fixes}; after changing it, run the tests of
+Chapter~\ref{ch:verification} that list the affected issues.
+Chapter~\ref{ch:parallel} describes the data layouts, which are the most
+common source of errors that appear only with some process counts.
+
+\paragraph{AI agent asked to verify or modify a code path.} Use the line
+references as entry points, but verify each one against the current
+source before relying on it: open the file at the cited line and check
+that the code matches the formula. The boxes marked ``Check in code''
+are open questions that require such a check or a run. The
+``For developers and AI agents'' boxes contain practical constraints (file requirements,
+layouts, process counts). Do not change identifiers of known issues;
+report new findings as new issues (Section~\ref{sec:howto-ki}).
+
+%%====================================================================
+\section{Line references}
+\label{sec:howto-lines}
+%%====================================================================
+
+References of the form \loc{file.cpp}{123} refer to the primary commit
+\upstreamcommit\ unless a different branch is named. Line numbers move
+when the code changes. To update the manual to a new commit:
+\begin{enumerate}
+  \item Change \verb|\upstreamcommit| in \file{preamble.tex}.
+  \item For each changed file, list the references with
+        \verb|grep -n 'loc{file.cpp}' *.tex|, and locate the cited code in
+        the new version (\verb|git diff old new -- path/file.cpp|; the
+        hunks give the shifts).
+  \item Check that each statement still holds; if a known issue was
+        fixed, mark it as fixed in Table~\ref{tab:ki} with the commit, and
+        keep its box with a note.
+  \item Add an entry to Appendix~\ref{app:changelog}.
+\end{enumerate}
+A reference without a line number names a function or file whose
+content is described as a whole.
+
+%%====================================================================
+\section{Adding a known issue}
+\label{sec:howto-ki}
+%%====================================================================
+
+A known issue is a confirmed difference between the code and the theory,
+or a bug. To add one:
+\begin{enumerate}
+  \item Take the next free number (currently KI-28). Numbers are never
+        reused or reassigned.
+  \item Write the box in the chapter of the affected code path,
+\begin{lstlisting}[style=plain]
+\begin{knownissue}{28}{One-line title}
+What the code does (file:line), what it should do, the consequence,
+and a suggested fix.
+\end{knownissue}
+\end{lstlisting}
+        and cite it elsewhere as \verb|\ki{28}|.
+  \item Add a row to Table~\ref{tab:ki} with its class
+        (Section~\ref{sec:ki-classes}), and a row to
+        Table~\ref{tab:ki-fixes}.
+  \item If the issue can affect the manuscript benchmarks, update
+        Table~\ref{tab:ki-manuscript}; if a test would detect it, add it
+        to Table~\ref{tab:ver-proposed}.
+\end{enumerate}
+A suspicion that has not been confirmed goes into a ``Check in code'' box
+instead.
+
+%%====================================================================
+\section{Relation to the manuscript and to other documents}
+\label{sec:howto-relation}
+%%====================================================================
+
+The manual documents the code; the periodic RT-TDDFT manuscript presents
+the method and the benchmarks. The manuscript sources and the benchmark
+inputs are on the \texttt{explore} branch
+(\file{Manuscript/}). The theory of Chapter~\ref{ch:theory} uses the
+notation of the manuscript, and the manuscript can cite the manual for
+implementation details and for the list of known issues.
+
+The manual supersedes \file{docs/rmg_tddft_theory.tex} on \texttt{explore};
+Section~\ref{sec:th-supersedes} maps its sections to the new chapters and
+lists its errors. The section-by-section mapping of the refactoring,
+\file{docs/tddft_refactor_mapping.tex} on \texttt{explore-new}, remains
+useful for reading the annotated legacy code (Chapter~\ref{ch:legacy}).
+The toy-model scripts of Section~\ref{sec:ver-scripts} are part of the
+manual and should be kept with it.

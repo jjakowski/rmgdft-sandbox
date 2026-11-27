@@ -1,0 +1,69 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Index of functions and files}
+\label{app:index}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+Table~\ref{tab:app-functions} lists the functions discussed in this
+manual with their files in \upstreamcommit\ and the chapters where they are
+described. Paths are relative to the repository root. Member functions of
+the class \texttt{rmg::tddft} are written \nolinkurl{tddft::}\emph{name}.
+
+\begingroup\small
+\begin{longtable}{@{}L{4.2cm}L{5.0cm}L{4.6cm}L{1.8cm}@{}}
+\caption{Functions and files.}
+\label{tab:app-functions}\\
+\toprule
+Function & File & Role & Chapter \\
+\midrule
+\endfirsthead
+\toprule
+Function & File & Role & Chapter \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{4}{@{}l}{\emph{Driver}}\\
+\func{main} & \file{RMG/Common/Main.cpp} & Dispatch on \key{calculation_mode} & \ref{ch:flow} \\
+\nolinkurl{tddft::tddft} & \file{TDDFT/RMG_TDDFT/rmg_tddft.cpp}:93 & Constructor: setup, $\Hmat(0)$, $\Pmat(0)$, kick & \ref{ch:flow}, \ref{ch:init} \\
+\nolinkurl{tddft::tddft_md} & \file{TDDFT/RMG_TDDFT/rmg_tddft.cpp}:736 & Time loop; Ehrenfest steps P1--P7 & \ref{ch:flow}, \ref{ch:propagation} \\
+\nolinkurl{tddft::~tddft} & \file{TDDFT/RMG_TDDFT/rmg_tddft.cpp}:1546 & Restart files, cleanup & \ref{ch:flow} \\
+\nolinkurl{tddft::tstconv} & \file{TDDFT/RMG_TDDFT/rmg_tddft.cpp}:1616 & Convergence test of the series & \ref{ch:propagation} \\
+\nolinkurl{tddft::gather_rho_matrix} & \file{TDDFT/RMG_TDDFT/rmg_tddft.cpp}:1710 & Full $\Pmat$ for the forces & \ref{ch:ehrenfest} \\
+\nolinkurl{tddft::tddft_energy_init}, \nolinkurl{tddft::tddft_energy} & \file{TDDFT/RMG_TDDFT/rmg_tddft_energy.cpp} & Energy terms & \ref{ch:output} \\
+\func{EhrenfestDynamics} & \file{RMG/Common/EhrenfestDynamics.cpp} & Beeman-type ionic loop & \ref{ch:ehrenfest} \\
+\func{MolecularDynamics} & \file{RMG/Common/MolecularDynamics.cpp} & Classical MD; older Ehrenfest route & \ref{ch:legacy} \\
+\func{Quench} & \file{RMG/Common/Quench.cpp} & Ground state at new positions & \ref{ch:ehrenfest} \\
+\multicolumn{4}{@{}l}{\emph{Matrices and propagation}}\\
+\func{HSmatrix} & \file{TDDFT/RMG_TDDFT/HSmatrix.cpp} & $\Hmat$ and overlap in the orbital basis & \ref{ch:init}, \ref{ch:ehrenfest} \\
+\func{HmatrixUpdate} & \file{TDDFT/RMG_TDDFT/HmatrixUpdate.cpp} & $\Delta\Hmat = \langle u|\Delta V|u\rangle$ & \ref{ch:propagation} \\
+\func{GetNewRho_rmgtddft} & \file{TDDFT/RMG_TDDFT/GetNewRho_rmgtddft.cpp} & $\rho$ from $\Pmat$ & \ref{ch:propagation} \\
+\func{commutp} & \file{TDDFT/ELDYN/commutp2.cpp}:227, 390 & BCH series, real and complex & \ref{ch:propagation} \\
+\func{extrapolate_Hmatrix} & \file{TDDFT/ELDYN/Magnus.cpp}:109 & $\Hmat_1 = 2\Hmat_0 - \Hmat_{-1}$ & \ref{ch:propagation} \\
+\func{TiledM_to_glob} & \file{Misc/TiledM_to_glob.cpp} & Gather a tiled matrix & \ref{ch:propagation}, \ref{ch:parallel} \\
+\func{mgpu_zgemm_driver} & \file{Misc/blas_driver.cpp} & Layout-independent GEMM & \ref{ch:propagation} \\
+GPU commutator kernel & \file{Gpufuncs/GpuCommuteMatrix.cu} & Tiled GPU series & \ref{ch:propagation} \\
+\multicolumn{4}{@{}l}{\emph{Perturbations}}\\
+\func{init_efield} & \file{US_PP/init_efield.cpp} & Linear potential, \texttt{electric field} & \ref{ch:perturbations} \\
+\func{init_point_charge_pot} & \file{TDDFT/RMG_TDDFT/init_point_charge_pot.cpp} & Gaussian charge potential & \ref{ch:perturbations} \\
+\func{VecPHmatrix} & \file{TDDFT/RMG_TDDFT/VecPmatrix.cpp} & Kinetic velocity matrices & \ref{ch:perturbations}, \ref{ch:current} \\
+\multicolumn{4}{@{}l}{\emph{Current and observables}}\\
+\func{CurrentNlpp} & \file{TDDFT/RMG_TDDFT/CurrentNlpp.cpp} & Nonlocal velocity matrices & \ref{ch:current} \\
+\func{AppNls_0xyz} & \file{RMG/Common/AppNls.cpp}:77 & $\VNL$ and $[\rhat,\VNL]$ applied to orbitals & \ref{ch:current} \\
+\func{GetDelocalizedWeight},\newline \func{GetLocalizedWeight} & \file{RMG/Common/GetDelocalizedWeight.cpp}, \file{RMG/Common/GetLocalizedWeight.cpp} & Projectors and $d_\alpha\beta$ & \ref{ch:current}, \ref{app:pseudo} \\
+\func{Symmetry::symm_vec} & \file{Misc/Symmetry.cpp}:838 & Symmetrization of the current & \ref{ch:current} \\
+\func{get_dipole} & \file{Misc/get_dipole.cpp}:12, 150 & Dipole moment & \ref{ch:output} \\
+\func{VhcorrDipoleInit} & \file{Misc/DipoleCorrection.cpp} & Dipole center & \ref{ch:output} \\
+\multicolumn{4}{@{}l}{\emph{Ehrenfest dynamics}}\\
+\func{rmg::rotate_sint} & \file{TDDFT/RMG_TDDFT/rmg_rotate_sint.cpp} & Projections for the forces from $\bar\Pmat$ & \ref{ch:ehrenfest} \\
+\func{Force} & \file{Force/Force.cpp} & Forces, symmetrization & \ref{ch:ehrenfest} \\
+\multicolumn{4}{@{}l}{\emph{Input and setup}}\\
+\func{ReadCommon} & \file{Input/ReadCommon.cpp} & Input keys (Appendix~\ref{app:inputs}) & \ref{ch:conventions} \\
+\texttt{Kpoint} & \file{RMG/Common/Kpoint.cpp} & Orbital and projector storage & \ref{ch:parallel} \\
+\end{longtable}
+\endgroup
+
+\paragraph{Test and script files.}
+\file{tests/RMG_TDDFT/} (regression tests), \file{cmake/tddfttest.cmake},
+\file{cmake/macro.cmake} (Chapter~\ref{ch:verification});
+\file{docs/manual/scripts/} on \texttt{explore} (toy models,
+Section~\ref{sec:ver-scripts}).

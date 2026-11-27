@@ -1,0 +1,227 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Known issues}
+\label{ch:issues}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+Table~\ref{tab:ki} lists every known issue registered so far. Each entry
+links to the box in which the issue is described. Identifiers are
+permanent: a fixed issue keeps its number and is marked as fixed, with the
+commit that fixed it. The column ``Class'' is explained in
+Section~\ref{sec:ki-classes}.
+
+\begin{longtable}{@{}L{1.2cm}L{9.2cm}L{2.4cm}L{0.9cm}L{1.6cm}@{}}
+\caption{Registered known issues.}
+\label{tab:ki}\\
+\toprule
+ID & Issue & Where & Class & Status \\
+\midrule
+\endfirsthead
+\toprule
+ID & Issue & Where & Class & Status \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\ki{01} & Frame of \key{electric_field_tddft} depends on \key{BerryPhase} & Sec.~\ref{sec:units} & B & open \\
+\ki{02} & Classical MD falls through into Ehrenfest dynamics (missing \texttt{break}) & Sec.~\ref{sec:entry} & C & open \\
+\ki{03} & A restart truncates the time-series files & Sec.~\ref{sec:constructor} & C & open \\
+\ki{04} & In Ehrenfest runs the delta-kick perturbation is erased & Sec.~\ref{sec:tddft-md} & A & open \\
+\ki{05} & Ehrenfest runs never write TDDFT restart data & Sec.~\ref{sec:flow-ehrenfest} & C & open \\
+\ki{06} & Basis transfer misplaces $\Pmat$ when frozen or discarded states exist & Sec.~\ref{sec:flow-ehrenfest} & A & open \\
+\ki{07} & External perturbations enter the Magnus generator with weight 1/2 & Sec.~\ref{sec:pert-mechanism} & B & open \\
+\ki{08} & \func{init_efield} assumes an axis-aligned cell & Sec.~\ref{sec:pert-efield} & A & open \\
+\ki{09} & \key{electric_field_tddft} has a different meaning in each mode & Sec.~\ref{sec:pert-vp} & B & open \\
+\ki{10} & Velocity-gauge perturbation omits the nonlocal phase and the $A^2$ term & Sec.~\ref{sec:pert-vp} & A & open \\
+\ki{11} & Laser vector potential: wrong phase for $\omega_0\tau<10$ and opposite sign & Sec.~\ref{sec:pert-laser} & A & open \\
+\ki{12} & A laser pulse in other modes dereferences an empty matrix & Sec.~\ref{sec:pert-laser} & C & open \\
+\ki{13} & \texttt{EH pair} assumes a spin-unpolarized insulator & Sec.~\ref{sec:pert-ehpair} & A & open \\
+\ki{14} & Memory from \texttt{MPI\_Alloc\_mem} is freed with \texttt{delete[]} & Sec.~\ref{sec:cur-when} & C & open \\
+\ki{15} & The nonlocal current correction is zero in Ehrenfest runs & Sec.~\ref{sec:cur-nonlocal} & A & open \\
+\ki{16} & \func{symm_vec} distorts the current in non-orthogonal cells & Sec.~\ref{sec:cur-symm} & B & open \\
+\ki{17} & The current omits the diamagnetic and the field-dependent nonlocal terms & Sec.~\ref{sec:cur-missing} & B & open \\
+\ki{18} & The complex commutator expansion has the wrong sign except on GPUs with tiled matrices & Sec.~\ref{sec:prop-bch} & A & open \\
+\ki{19} & The CPU block-cyclic branch of \func{HmatrixUpdate} stores the transposed matrix & Sec.~\ref{sec:prop-hupdate} & A & open \\
+\ki{20} & The time label of every written row is one step early & Sec.~\ref{sec:out-time} & B & open \\
+\ki{21} & With \key{dipole_correction} the dipole coordinate is cut through the molecule & Sec.~\ref{sec:out-dipole} & A & open \\
+\ki{22} & In spin-polarized runs the dipole contains only one spin channel & Sec.~\ref{sec:out-dipole} & A & open \\
+\ki{23} & GPU builds assume full matrices on every process in the block-cyclic layout & Sec.~\ref{sec:par-gpu} & C & open \\
+\ki{24} & Energy terms are evaluated at different times & Sec.~\ref{sec:out-energy} & B & open \\
+\ki{25} & The force assigned to $t_n$ is the average over $[t_n,t_{n+1}]$ & Sec.~\ref{sec:eh-time} & A & open \\
+\ki{26} & The force history of the ionic integrator is not initialized & Sec.~\ref{sec:eh-integrator} & A & open \\
+\ki{27} & The basis transfer $\Smat^{-1}\Pmat\Smat$ is not Hermitian & Sec.~\ref{sec:eh-transfer} & A & open \\
+\end{longtable}
+
+
+%%====================================================================
+\section{Classification}
+\label{sec:ki-classes}
+%%====================================================================
+
+We sort the issues by their effect on a calculation:
+\begin{description}
+  \item[A --- wrong results.] The computed dynamics or the written
+        observable differ from the intended physics in a way that cannot
+        be undone afterwards: \ki{04}, \ki{06}, \ki{08}, \ki{10}, \ki{11},
+        \ki{13}, \ki{15}, \ki{18}, \ki{19}, \ki{21}, \ki{22}, \ki{25},
+        \ki{26}, \ki{27}.
+  \item[B --- scale, frame, or time origin.] The physics is correct, but
+        the output has a different normalization, direction, time label, or
+        a missing term that can be restored in postprocessing: \ki{01},
+        \ki{07}, \ki{09}, \ki{16}, \ki{17}, \ki{20}, \ki{24}.
+  \item[C --- robustness.] Crashes, undefined behavior, memory errors, or
+        lost data, without a silent effect on correct runs: \ki{02},
+        \ki{03}, \ki{05}, \ki{12}, \ki{14}, \ki{23}.
+\end{description}
+Within class A, the issues that affect a standard linear-response run
+(kick, current or dipole, no ionic motion) are \ki{10}, \ki{19}, and, for
+non-orthogonal cells in \texttt{electric field} mode, \ki{08}. \ki{18}
+affects only even orders. The remaining class-A issues concern the laser,
+\texttt{EH pair}, \key{dipole_correction}, spin-polarized dipoles, or
+Ehrenfest dynamics.
+
+%%====================================================================
+\section{Suggested fixes}
+\label{sec:ki-fixes}
+%%====================================================================
+
+Table~\ref{tab:ki-fixes} summarizes the fixes proposed in the issue boxes,
+with an estimate of their size: S (a few lines), M (one function), L
+(design change). The order of implementation is discussed in
+Chapter~\ref{ch:roadmap}.
+
+\begin{longtable}{@{}L{1.2cm}L{12.6cm}L{1.3cm}@{}}
+\caption{Suggested fixes.}
+\label{tab:ki-fixes}\\
+\toprule
+ID & Fix & Size \\
+\midrule
+\endfirsthead
+\toprule
+ID & Fix & Size \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\ki{01} & Document the Cartesian frame, or convert always (not only with \key{BerryPhase}) & S \\
+\ki{02} & Add \texttt{break;} after \func{MolecularDynamics} in \file{Main.cpp} & S \\
+\ki{03} & Open the time-series files with mode \texttt{"a"} when \key{restart_tddft} is true & S \\
+\ki{04} & Re-add the kick after the Hamiltonian is rebuilt in the first call of \func{tddft_md} & S \\
+\ki{05} & Delete the TDDFT object at the end of \func{EhrenfestDynamics} & S \\
+\ki{06} & Embed the active block at offset $\Nstart$; distribute the full array; set the frozen diagonal to the occupations & M \\
+\ki{07} & Add the external term also to $\Hmat(t+\Delta t)$ in each iteration, or include the factor $\tfrac12$ in the definition of the strength & S \\
+\ki{08} & Compute Cartesian coordinates from the lattice vectors in \func{init_efield} & S \\
+\ki{09} & Separate input keys for impulse strength and laser amplitude & S \\
+\ki{10} & Build the perturbation and the laser matrix from the full velocity matrix after \func{CurrentNlpp} & M \\
+\ki{11} & Use the Faddeeva form, Eq.~\eqref{eq:pert-laser-faddeeva}, with the correct sign & S \\
+\ki{12} & Reject \key{tddft_laser_pulse} unless \key{tddft_mode} is \texttt{vector potential} & S \\
+\ki{13} & Use the occupations to find the band edges; per-spin states and limits; allow fractional $q$ & M \\
+\ki{14} & Free with \texttt{MPI\_Free\_mem} & S \\
+\ki{15} & Compute $d_\alpha\beta$ also for \texttt{TDDFT CVE} & S \\
+\ki{16} & Use $x_i = \mathbf b_i\cdot\mathbf v$ in \func{symm_vec} (patch below) & S \\
+\ki{17} & Add the diamagnetic term to the written current; or document $C$ of Eq.~\eqref{eq:pp-C} & M \\
+\ki{18} & Swap the two products in \func{commutp} (patch below) & S \\
+\ki{19} & Move the conjugation from the lower to the upper block (patch below) & S \\
+\ki{20} & Label rows with $t+\Delta t$ & S \\
+\ki{21} & Wrap the coordinate about the point opposite to the charge center & S \\
+\ki{22} & Sum both spin channels in \func{get_dipole} & S \\
+\ki{23} & Use the block-cyclic fill on GPU builds when the matrix is distributed, or reject the combination & S \\
+\ki{24} & Evaluate all energy terms with the same $\Pmat$ and $\rho$ & S \\
+\ki{25} & Center the electronic interval on $t_n$, or interpolate positions & M \\
+\ki{26} & Start with lower-order formulas, or fill the history with the initial force & S \\
+\ki{27} & Löwdin-orthonormalized overlap, $\Pmat' = \tilde\Smat^\dagger\Pmat\tilde\Smat$; monitor the leakage & M \\
+\end{longtable}
+
+\paragraph{Patch for \ki{18}} (\loc{commutp2.cpp}{448--453}). Swap the
+operands so that the second call forms $\alpha(\Om\,\mathbf T - \mathbf T\Om)$
+with $\alpha = -\iu/n$:
+\begin{lstlisting}[style=plain]
+-  mgpu_zgemm_driver("N","N", Mglob,Mglob,Mglob, alpha, Om, ..., dP, ..., beta, C, ...);
+-  mgpu_zgemm_driver("N","N", Mglob,Mglob,Mglob, alpha, dP, ..., Om, ..., mone, C, ...);
++  mgpu_zgemm_driver("N","N", Mglob,Mglob,Mglob, alpha, dP, ..., Om, ..., beta, C, ...);
++  mgpu_zgemm_driver("N","N", Mglob,Mglob,Mglob, alpha, Om, ..., dP, ..., mone, C, ...);
+\end{lstlisting}
+
+\paragraph{Patch for \ki{16}} (\loc{Symmetry.cpp}{841--844}). Crystal
+components are the projections on the reciprocal vectors:
+\begin{lstlisting}[style=plain]
+-  vec_tem[ir] = vec[0]*L.b0[ir] + vec[1]*L.b1[ir] + vec[2]*L.b2[ir];
++  const double *b[3] = {L.b0, L.b1, L.b2};
++  vec_tem[ir] = vec[0]*b[ir][0] + vec[1]*b[ir][1] + vec[2]*b[ir][2];
+\end{lstlisting}
+(the array \texttt{b} is better declared once before the loop).
+
+\paragraph{Patch for \ki{19}} (\loc{HmatrixUpdate.cpp}{370 and 391}). The
+local buffer holds $\langle u_c|\Delta V|u_r\rangle$ for the block at
+$(r,c)$; conjugate in the upper block instead of the lower one:
+\begin{lstlisting}[style=plain]
+-  Aij[(jstart + j) * mxllda + i + istart] =  global_matrix1[...];
++  Aij[(jstart + j) * mxllda + i + istart] =  MyConj(global_matrix1[...]);
+   ...
+-  Aij[(istart + i) * mxllda + j + jstart] = MyConj(global_matrix1[...]);
++  Aij[(istart + i) * mxllda + j + jstart] =  global_matrix1[...];
+\end{lstlisting}
+After this change the two Si $2\times2\times2$ regression tests must agree
+with each other, and both references must be regenerated.
+
+%%====================================================================
+\section{Effect on the manuscript results}
+\label{sec:ki-manuscript}
+%%====================================================================
+
+Table~\ref{tab:ki-manuscript} lists the issues that can affect the
+benchmarks of the periodic RT-TDDFT manuscript. For Si, hBN, and CrI$_3$
+the settings are those of the inputs in
+\file{Manuscript/Resolution/Input_examples} on \texttt{explore}: all three
+use \texttt{vector potential} with $\kappa = 10^{-3}\hat x$,
+$\Delta t = 0.2$, \key{BerryPhase} false, \key{subdiag_driver}
+\texttt{auto}, and the default \key{tddft_tiledMM} (false). Si uses a
+$16^3$ mesh in a cubic cell without symmetry; hBN ($36\times36\times1$) and
+CrI$_3$ ($12\times12\times1$, spin-polarized) use hexagonal cells with
+\key{use_symmetry} $= 1$. The NV$^-$ run uses the $\Gamma$ point,
+$\Nstart = 2700$, 8200 unoccupied states, and $\Delta t = 1.0$; its input is
+not in the repository.
+
+The manuscript plots magnitude spectra in arbitrary units
+(Section~\ref{sec:pp-checks}). Issues of class B that change only the
+absolute scale or the time origin therefore do not change the published
+figures.
+
+\begin{longtable}{@{}L{1.8cm}L{2.5cm}L{2.5cm}L{2.5cm}L{2.5cm}L{3.0cm}@{}}
+\caption{Known issues that can affect the manuscript benchmarks.
+``---'': not affected.}
+\label{tab:ki-manuscript}\\
+\toprule
+Issue & Si & hBN & CrI$_3$ & NV$^-$ & Effect on figures \\
+\midrule
+\endfirsthead
+\toprule
+Issue & Si & hBN & CrI$_3$ & NV$^-$ & Effect on figures \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\ki{07}, \ki{09} & scale & scale & scale & scale & none \\
+\ki{10} & yes & yes & yes & if \texttt{vector potential} & relative intensities \\
+\ki{16} & --- (cubic) & $J_x\to0.711J_x$, spurious $J_y$ & as hBN & --- if cubic cell & none for $J_x$ shape \\
+\ki{17} & $\mathrm{Im}\,\sigma$ & $\mathrm{Im}\,\sigma$ & $\mathrm{Im}\,\sigma$ & if \texttt{vector potential} & low-frequency part of magnitude spectra \\
+\ki{18} & even orders & even orders & even orders & even orders, if complex & none (linear regime) \\
+\ki{19} & if CPU build & if CPU build & if CPU build & --- ($\Gamma$) & peak heights; up to $7\%$ in the Si $2^3$ test \\
+\ki{20} & phase & phase & phase & phase & none \\
+\ki{22} & --- & --- & --- (current) & if spin-polarized dipole & none if both spin files are summed \\
+\end{longtable}
+
+Thus the peak positions of all four benchmarks are unaffected by the
+known issues. Relative intensities can be affected by \ki{10} (all
+velocity-gauge runs) and, if the runs used a CPU build with the
+block-cyclic layout, by \ki{19}. The size of the \ki{10} error can be
+estimated with the gauge-consistency test of
+Table~\ref{tab:ver-proposed}; the size of the \ki{19} error by rerunning
+one benchmark with \key{tddft_tiledMM} true.
+
+\begin{checkcode}{Settings of the production runs}
+Record for each benchmark: the build (CPU or GPU), \key{tddft_tiledMM},
+\key{tddft_mode}, \key{spin_polarization}, and the commit
+(Section~\ref{sec:leg-provenance}). For NV$^-$ add the input file to
+\file{Manuscript/Resolution/Input_examples}. These settings decide the
+entries marked ``if'' in Table~\ref{tab:ki-manuscript}.
+\end{checkcode}

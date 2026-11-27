@@ -1,0 +1,112 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% manual.tex -- RMG RT-TDDFT: Theory-to-Code Reference Manual
+%% Master file. Chapters live in chNN_*.tex and appX_*.tex.
+%% Location in the repository: docs/manual/  (branch explore)
+%% Supersedes docs/rmg_tddft_theory.tex.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[11pt,oneside]{report}
+
+\input{preamble}
+\input{notation}
+
+\title{\Large\bfseries RMG RT-TDDFT\\[4pt]
+       Theory-to-Code Reference Manual\\[10pt]
+       \normalsize\mdseries Periodic, spin-polarized, and Ehrenfest
+       real-time TDDFT in \texttt{RMG}}
+\author{Jacek Jakowski\\[2pt]
+        \small with code audit and drafting assistance from Claude}
+\date{Version of \manualdate}
+
+\begin{document}
+\maketitle
+
+%%--------------------------------------------------------------------
+\section*{About this manual}
+%%--------------------------------------------------------------------
+This manual connects the theory of real-time time-dependent density
+functional theory (RT-TDDFT) in \texttt{RMG} to the source code that
+implements it. It is written for three kinds of readers: the author,
+collaborators who develop the TDDFT module, and AI agents that read or
+modify the code. Every statement about the code points to a file and a
+line in a pinned commit, so that it can be checked and updated when the
+code changes.
+
+\paragraph{Code versions.} Unless stated otherwise, every reference of
+the form \loc{file.cpp}{123} refers to the primary commit below.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Role & Repository and branch & Commit \\
+\midrule
+\textbf{Primary reference} & \upstreamrepo, \texttt{develop} & \upstreamcommit\ (2026-11-18) \\
+Legacy driver, manuscript & \sandboxrepo, \texttt{explore} & \explorecommit\ (2026-11-18) \\
+Legacy Ehrenfest forces & \sandboxrepo, \texttt{develop-Ehrenfest} & \ehrenfestcommit\ (2026-02-19) \\
+Annotated refactored code & \sandboxrepo, \texttt{explore-new} & \explorenewcommit\ (2026-05-26) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The NV$^-$ results of the periodic RT-TDDFT manuscript were produced in
+July 2026 with the refactored code (Chapter~\ref{ch:legacy}).
+
+\paragraph{Conventions in the text.} File names, functions, variables,
+and input keywords are set in \texttt{typewriter} font. Boxes mark four
+kinds of information:
+
+\begin{tcolorbox}[enhanced, colback=red!3, colframe=red!55!black,
+  coltitle=white, fonttitle=\bfseries\small,
+  title={Known issue KI-NN: short title},
+  left=4pt, right=4pt, top=3pt, bottom=3pt]
+A confirmed difference between the code and the theory, or a bug. Each
+known issue has a permanent identifier KI-NN, assigned once and never
+reused, so that it can be cited in commit messages and in other
+documents. All known issues are collected in Chapter~\ref{ch:issues}.
+\end{tcolorbox}
+
+\begin{checkcode}{short title}
+A statement to verify, by running the code or by a closer reading,
+before relying on it.
+\end{checkcode}
+
+\begin{agentnote}
+Practical guidance for anyone modifying the code.
+\end{agentnote}
+
+\begin{theorylink}
+The connection between a code path and an equation of the theory.
+\end{theorylink}
+
+\tableofcontents
+
+%%--------------------------------------------------------------------
+%% Chapters
+%%--------------------------------------------------------------------
+\input{ch00_how_to_use}
+\input{ch01_conventions}
+\input{ch02_theory}
+\input{ch03_program_flow}
+\input{ch04_initialization}
+\input{ch05_propagation}
+\input{ch06_perturbations}
+\input{ch07_current_operator}
+\input{ch08_output}
+\input{ch09_postprocessing}
+\input{ch10_ehrenfest}
+\input{ch11_parallel}
+\input{ch12_verification}
+\input{ch13_known_issues}
+\input{ch14_roadmap}
+\input{ch15_legacy}
+
+\appendix
+\input{appA_index}
+\input{appB_inputs}
+\input{appC_changelog}
+\input{appD_pseudopotentials}
+
+\bibliographystyle{unsrtnat}
+\bibliography{manual}
+
+\end{document}

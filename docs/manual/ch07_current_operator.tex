@@ -1,0 +1,365 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Current operator}
+\label{ch:current}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+In \texttt{vector potential} mode the code writes, at every step, a
+current-like trace built from the propagated density matrix and a set of
+velocity matrices. This chapter describes how these matrices are
+constructed, which terms of the current operator of
+Eq.~\eqref{eq:th-current-operator} they contain, how the trace is reduced
+and symmetrized, and how the written quantity relates to the physical
+current density.
+
+%%====================================================================
+\section{What the code writes}
+\label{sec:cur-overview}
+%%====================================================================
+
+For spin channel $\sigma$ the code writes (\loc{rmg_tddft.cpp}{1339--1352}
+and 1366--1374)
+\begin{equation}
+  R^\sigma_\alpha(t) = \mathcal S\Big\{\sum_{\bk}w_{\bk}\,
+  \mathrm{Re}\,\mathrm{Tr}\big[\Pmat^\sigma_{\bk}(t)\,\mathbf M^{\mathrm{raw},\sigma}_{\bk,\alpha}\big]\Big\},
+  \qquad
+  \mathbf M^{\mathrm{raw}}_\alpha = \mathbf M^{\mathrm{kin}}_\alpha + \mathbf M^{\mathrm{NL}}_\alpha\;(+\,\mathbf M^{U}_\alpha),
+  \label{eq:cur-R}
+\end{equation}
+where $\mathcal S$ is the vector symmetrization of
+Section~\ref{sec:cur-symm} and the three matrices are stored in
+\var{Pxmatrix_cpu}, \var{Pymatrix_cpu}, and \var{Pzmatrix_cpu}. In atomic
+units $\mathbf M^{\mathrm{raw}}_\alpha$ is the matrix of the field-free
+velocity operator
+$\hat v^{(0)}_\alpha = \hat p_\alpha + \iu[\VNL,\hat r_\alpha]$, so
+$R^\sigma_\alpha$ is the velocity summed over the electrons of one spin
+channel in one cell. The physical macroscopic charge-current density of
+Eq.~\eqref{eq:th-J} would be
+\begin{equation}
+  J_\alpha(t) = \frac{q_e}{\Vcell}\sum_\sigma R^\sigma_\alpha(t)
+  + J^{\mathrm{inst}}_\alpha(t),
+  \qquad q_e = -1,
+  \label{eq:cur-R-to-J}
+\end{equation}
+where the instantaneous term of Eq.~\eqref{eq:th-Jinst} is not computed
+(\ki{17}). Neither the charge, the volume, nor the spin sum is applied by
+the code.
+
+%%====================================================================
+\section{Kinetic part: \texttt{VecPHmatrix}}
+\label{sec:cur-kinetic}
+%%====================================================================
+
+\func{VecPHmatrix} (\file{TDDFT/RMG_TDDFT/VecPmatrix.cpp}) computes
+\begin{equation}
+  M^{\mathrm{kin}}_{ab,\alpha}
+  = \iu\,\Delta V\sum_{\mathbf g}\big[(D_\alpha + \iu k_\alpha)u_a\big]^*(\mathbf g)\,u_b(\mathbf g)
+  = \big\langle u_a\big|-\iu D_\alpha + k_\alpha\big|u_b\big\rangle,
+  \label{eq:cur-mkin}
+\end{equation}
+where $D_\alpha$ is the finite-difference gradient of \func{ApplyGradient}
+on the coarse grid, of order \key{force_grad_order} (default 8). The
+steps are:
+\begin{enumerate}
+  \item For each block of $n_b$ states (rows), apply the gradient to the
+        orbitals, \loc{VecPmatrix.cpp}{132}, and for $\bk\ne0$ add
+        $\iu k_\alpha u_a$, lines 147--149. The results are stored in the
+        spare space after the last state of \var{orbital_storage},
+        lines 107--109.
+  \item Form $\Delta V\,[(D_\alpha + \iu k_\alpha)u_a]^\dagger u_b$ for all
+        columns $b$ with a conjugate-transpose \func{rmg::gemm} scaled by
+        $\Delta V$ (\var{vel}), lines 155--165, and reduce over
+        \var{pct.grid_comm}.
+  \item Multiply by $\iu$ and store into the distributed matrices,
+        lines 168--207. The comment ``alpha take care of i'' at line 65 is
+        misleading: the factor $\iu$ is applied here, not through
+        \var{alpha}.
+\end{enumerate}
+The second form of Eq.~\eqref{eq:cur-mkin} uses
+$\langle D_\alpha f|g\rangle = -\langle f|D_\alpha g\rangle$, which holds
+exactly for the centered finite-difference stencil on the periodic grid.
+$\mathbf M^{\mathrm{kin}}$ is therefore Hermitian to rounding, although the
+code computes all its elements independently. Despite the comment
+``upper triangle blocks only'' (line 113), every block row is computed in
+full.
+
+\begin{agentnote}
+\begin{itemize}
+  \item The argument \var{efield_tddft} of \func{VecPHmatrix} is not used;
+        the routine returns the three matrices, and the caller combines
+        them with $\kappa_\alpha$.
+  \item The row blocking uses the ScaLAPACK column block size
+        \var{nb} $=$ \texttt{desca[5]} and the column blocking the row block
+        size \var{mb} $=$ \texttt{desca[4]}. This is correct only because
+        both equal \key{scalapack_block_factor}.
+  \item The scratch arrays for the three gradients occupy $3n_b$ states
+        after the last orbital. The spare space has
+        $3\times$\key{state_block_size} states (\loc{Kpoint.cpp}{362}).
+        With \key{scalapack_block_factor} larger than \key{state_block_size}
+        (defaults 32 and 64) the routine writes past the end of
+        \var{orbital_storage}. The same holds for \func{CurrentNlpp}.
+\end{itemize}
+\end{agentnote}
+
+%%====================================================================
+\section{Nonlocal part: \texttt{CurrentNlpp}}
+\label{sec:cur-nonlocal}
+%%====================================================================
+
+\paragraph{What is computed.} \func{CurrentNlpp}
+(\file{TDDFT/RMG_TDDFT/CurrentNlpp.cpp}) adds to the same matrices the
+matrix of $\iu[\VNL,\hat r_\alpha]$. For each block of states it calls
+\func{AppNls_0xyz} with \var{ixyz} $= 1,2,3$
+(\loc{CurrentNlpp.cpp}{131--145}), which returns
+\begin{equation}
+  |n_{a,\alpha}\rangle = \hat O_\alpha|u_a\rangle,
+  \qquad
+  \hat O_\alpha = \sum_I\sum_{ij}|d_\alpha\beta_{Ii,\bk}\rangle\,D_{I,ij}\,\langle\beta_{Ij,\bk}|,
+  \qquad \mathbf d = \br - \mathbf R_I,
+  \label{eq:cur-O}
+\end{equation}
+using the stored projections $\langle\beta|u\rangle$ (\var{newsint_local})
+and the coordinate-weighted projectors $d_\alpha\beta$ stored after the
+projectors in \var{nl_weight} (\loc{AppNls.cpp}{82--92}). The routine then
+forms $X_{ab} = \Delta V\langle n_{a,\alpha}|u_b\rangle =
+\langle u_a|\hat O^\dagger_\alpha|u_b\rangle$ with a conjugate-transpose
+GEMM (lines 146--156) and adds $\iu X$ to the block rows and the conjugate
+transpose of $\iu X$ to the block columns (lines 158--237). The total
+added matrix is
+\begin{equation}
+  M^{\mathrm{NL}}_{ab,\alpha} = \iu\,(X - X^\dagger)_{ab}
+  = \iu\,\big\langle u_a\big|\hat O_\alpha^\dagger - \hat O_\alpha\big|u_b\big\rangle
+  = \iu\,\big\langle u_a\big|\big[\VNL,\hat d_\alpha\big]\big|u_b\big\rangle
+  = \iu\,\big\langle u_a\big|\big[\VNL,\hat r_\alpha\big]\big|u_b\big\rangle,
+  \label{eq:cur-mnl}
+\end{equation}
+since $\hat O^\dagger_\alpha = \VNL\hat d_\alpha$ and
+$\hat O_\alpha = \hat d_\alpha\VNL$ for real symmetric $D_I$, and the
+constant $\mathbf R_I$ cancels in the commutator. This is the nonlocal
+term of Eq.~\eqref{eq:th-I0-matrix} divided by $q_e$, with the correct
+sign, and it is Hermitian by construction.
+
+\paragraph{Coordinate-weighted projectors.} The functions $d_\alpha\beta$
+are built in reciprocal space for each species and $\bk$ point and
+translated to the atoms with the Bloch phase, by the same routines that
+the stress tensor uses: \func{GetDelocalizedWeight}
+(\loc{GetDelocalizedWeight.cpp}{115--135}) or \func{GetLocalizedWeight_xyz}
+(\loc{GetLocalizedWeight.cpp}{136--139}). They are built only when
+\texttt{ct.stress}, \texttt{ct.LOPTICS}, or \texttt{ct.forceflag == TDDFT}
+is true.
+
+\begin{knownissue}{15}{The nonlocal current correction is zero in Ehrenfest runs}
+The memory for the coordinate-weighted projectors is allocated for
+\texttt{TDDFT CVE} (\loc{Kpoint.cpp}{114};
+\loc{GetDelocalizedWeight.cpp}{160, 166}) and zero-initialized, but the
+functions $d_\alpha\beta$ themselves are computed only for
+\texttt{ct.forceflag == TDDFT} (\loc{GetDelocalizedWeight.cpp}{115},
+\loc{GetLocalizedWeight.cpp}{136, 143}, \loc{InitDelocalizedWeight.cpp}{92, 121},
+\loc{InitLocalizedWeight.cpp}{113}, \loc{ReinitIonicPotentials.cpp}{119}).
+In \texttt{TDDFT CVE} runs \func{AppNls_0xyz} with \var{ixyz} $> 0$
+therefore returns zero, and $\mathbf M^{\mathrm{NL}} = 0$: the written
+current is the bare kinetic current. On \texttt{explore} and
+\texttt{develop-Ehrenfest} the memory is not even allocated for
+\texttt{TDDFT CVE}, so the same call reads beyond the allocation.
+\emph{Fix:} add \texttt{ct.forceflag == TDDFT\_CVE} to all these
+conditions.
+\end{knownissue}
+
+\paragraph{DFT+U.} With \texttt{ldaU\_mode} set to the simple DFT+U
+scheme, \func{AppNls_0xyz} also applies the Hubbard projectors with the
+same coordinate weighting (\loc{AppNls.cpp}{338--341}), so
+$\mathbf M^{\mathrm{raw}}$ acquires $\mathbf M^{U}_\alpha =
+\iu\langle[\hat V_U,\hat r_\alpha]\rangle$ with $\hat V_U$ fixed at the
+ground-state Hubbard occupations. Whether this is the full
+gauge-consistent commutator for a Hubbard functional has not been
+verified.
+
+\begin{checkcode}{Consistency of the stored projections}
+\func{AppNls_0xyz} uses \var{newsint_local}, the projections
+$\langle\beta|u\rangle$ computed by the last call of the projector routine.
+The constructor and step P3 of \func{tddft_md} do not recompute them;
+they rely on the preceding ground-state calculation, or on the
+initialization when that calculation is skipped (\key{restart_tddft} or
+\key{tddft_noscf}). Confirm that \var{newsint_local} matches the orbitals
+read by \func{ReadData} in these cases.
+\end{checkcode}
+
+%%====================================================================
+\section{When the matrices are built}
+\label{sec:cur-when}
+%%====================================================================
+
+The matrices are built in the constructor, where \func{VecPHmatrix} is
+called before the kick and \func{CurrentNlpp} after it
+(\loc{rmg_tddft.cpp}{472--483}), and again at the start of every
+\func{tddft_md} call (\loc{rmg_tddft.cpp}{763--773}). The second build is
+needed only in Ehrenfest runs, where the orbitals change; in plain TDDFT
+runs it repeats the first. \func{VecPHmatrix} overwrites the matrices and
+\func{CurrentNlpp} adds to them, so the order of the two calls matters.
+
+\begin{knownissue}{14}{Memory from \texttt{MPI\_Alloc\_mem} is freed with \texttt{delete[]}}
+\func{VecPHmatrix} and \func{CurrentNlpp} allocate their block buffers
+with \texttt{MPI\_Alloc\_mem} (\loc{VecPmatrix.cpp}{85},
+\loc{CurrentNlpp.cpp}{82}) and release them with \texttt{delete []}
+(\loc{VecPmatrix.cpp}{211}, \loc{CurrentNlpp.cpp}{240}). Memory obtained
+from \texttt{MPI\_Alloc\_mem} must be released with \texttt{MPI\_Free\_mem};
+the mismatch is undefined behavior and may corrupt the heap with MPI
+libraries that return registered memory. \emph{Fix:} use
+\texttt{MPI\_Free\_mem}, or allocate with \texttt{std::vector}.
+\end{knownissue}
+
+%%====================================================================
+\section{Terms that are not computed}
+\label{sec:cur-missing}
+%%====================================================================
+
+Compared with Eq.~\eqref{eq:th-current-operator}, the code omits the two
+terms that depend explicitly on $\Avec(t)$.
+
+\begin{knownissue}{17}{The current omits the diamagnetic and the field-dependent nonlocal terms}
+The written current uses the field-free operator $\hat v^{(0)}$ at all
+times. Missing are the diamagnetic term $-q_e^2A_\alpha/(m_ec)$ per
+electron and the field dependence of the nonlocal term through the phase
+of $\hat V^V_{\mathrm{NL}}$. For the velocity-gauge kick they act only
+during the first step and contribute the instantaneous current
+$J^{\mathrm{inst}}\propto\delta(t)$ of Eq.~\eqref{eq:th-Jinst}; this does
+not change the absorption but is needed for $\mathrm{Im}\,\sigma$ and
+hence for $\mathrm{Re}\,\varepsilon$ (Chapter~\ref{ch:postprocessing}
+shows how to add it analytically). For the laser pulse they are missing
+throughout the pulse and, for a pulse with nonzero area, also after it.
+The earlier theory document noted the diamagnetic term as its GAP-2.
+\end{knownissue}
+
+\paragraph{Length gauge.} In \texttt{electric field} mode the code writes
+the dipole moment, which needs no current operator. A length-gauge
+current, if added, would also require the nonlocal commutator: it comes
+from the definition of the velocity, not from the gauge.
+
+%%====================================================================
+\section{Trace, reduction, and symmetrization}
+\label{sec:cur-trace}
+%%====================================================================
+
+\paragraph{Trace.} For each local $\bk$ point the code computes
+$\mathrm{Tr}[\Pmat\mathbf M_\alpha]$ as
+\texttt{rmg\_zdotc(n2, Pn0, 1, Px, 1)} over the locally stored elements
+(Eq.~\eqref{eq:trace-zdotc}), takes the real part, and multiplies by
+$w_{\bk}$. The partial sums are reduced over \var{pct.kpsub_comm} and
+\var{eldyn_comm} (\loc{rmg_tddft.cpp}{1350--1351}). Since $\Pmat$ and
+$\mathbf M$ are Hermitian, the trace is real exactly; the real part only
+removes rounding errors. The complex cast of \var{Pn0_cpu} is valid
+because \texttt{vector potential} mode always uses complex
+\var{MatrixType} (Table~\ref{tab:templates}).
+
+\paragraph{Spin.} Each spin channel runs on its own process group and
+writes its own file \file{<basename>_spin<s>_current.dat}. The spin sum of
+Eq.~\eqref{eq:cur-R-to-J} must be done in postprocessing.
+
+\subsection{Symmetrization}
+\label{sec:cur-symm}
+
+After the reductions the vector is passed through
+\func{Rmg_Symm->symm_vec} (\loc{rmg_tddft.cpp}{526, 1352}). When a TDDFT
+field is given, the symmetry setup removes every operation that does not
+leave the field direction invariant, and all improper operations
+(\loc{Symmetry.cpp}{466--540}). For the remaining group the induced
+current $\sigma\cdot\Evec$ is itself invariant, so an exact symmetrization
+would leave it unchanged and only remove numerical noise.
+
+\begin{knownissue}{16}{\texttt{symm\_vec} distorts the current in non-orthogonal cells}
+\func{symm_vec} (\loc{Symmetry.cpp}{838--862}) converts the Cartesian
+vector to crystal components with
+$x_i = \sum_k v_k\,(\mathbf b_k)_i$, i.e.\ with the transpose of the
+correct transformation $x_i = \mathbf b_i\cdot\mathbf v$ that
+\func{Lattice::to_crystal_vector} and the second overload
+\func{symm_vec(int, double*)} use. The back transformation
+$\mathbf v = \sum_jx_j\mathbf a_j$ is correct. Even when only the
+identity remains, the routine therefore returns
+$(\mathbf B\mathbf A)^{\mathsf T}\mathbf v$ instead of $\mathbf v$
+($\mathbf A$, $\mathbf B$ the matrices with rows $\mathbf a_i$ and
+$\mathbf b_i$, $\mathbf B\mathbf A^{\mathsf T} = \mathbf 1$). This is the
+identity only when $\mathbf A$ is symmetric, e.g.\ for orthorhombic cells
+aligned with the axes. For the hexagonal cell of the hBN benchmark input
+(\file{Manuscript/Resolution/Input_examples/input_BN_2D-periodic_Liangbo},
+$\mathbf a_2 \propto (-\tfrac12,\tfrac{\sqrt3}{2},0)$,
+\key{use_symmetry} $= 1$, field along $x$), only the identity leaves the
+field invariant, and a true current $(J,0,0)$ is written as
+$(0.711\,J,\;0.500\,J,\;0)$. The same applies to the CrI$_3$ input and to
+every non-orthogonal cell. Spectral shapes are unaffected, but absolute
+values are scaled and a spurious transverse current appears.
+\emph{Fix:} use \func{Lattice::to_crystal_vector} for the forward
+transformation.
+\end{knownissue}
+
+\begin{checkcode}{Transverse current in the hBN and CrI$_3$ runs}
+If \ki{16} is correct, the $y$ column of the current file of the hBN run
+(field along $x$) equals $0.703$ times the $x$ column at every time step
+($0.500/0.711$), apart from the constant ground-state offset. This can be
+checked directly on the existing output.
+\end{checkcode}
+
+%%====================================================================
+\section{Ground-state current}
+\label{sec:cur-ground}
+%%====================================================================
+
+The constructor writes the current of the initial density matrix as a
+header line, ``current at ground state ... nonzero due to kpoint
+sampling'' (\loc{rmg_tddft.cpp}{501--534}). For a $\bk$ set that contains
+$-\bk$ for every $\bk$, this current vanishes, because
+$\langle u_{n\bk}|\hat v|u_{n\bk}\rangle = \hbar^{-1}\nabla_{\bk}\varepsilon_{n\bk}$
+is odd in $\bk$. With time-reversal symmetry (\key{time_reversal},
+default true) the $\bk$ set is halved and the ground-state current is
+not zero. The value is written but not subtracted from the time series,
+so every written current carries this constant offset. In linear
+response the offset is harmless if subtracted in postprocessing,
+because the induced currents at $\bk$ and $-\bk$ are equal.
+
+\begin{checkcode}{Time-reversal reduction beyond linear response}
+The reduction of the $\bk$ set by time reversal assumes that the
+response at $-\bk$ equals that at $\bk$. This holds in linear response
+but not for strong fields, where even orders in the field contribute
+with opposite signs. Use \key{time_reversal} $=$ false for nonlinear
+laser runs.
+\end{checkcode}
+
+%%====================================================================
+\section{Unused code: \texttt{CurrentOperator.cpp}}
+\label{sec:cur-dead}
+%%====================================================================
+
+\func{CurrentOperator} is compiled but called only inside an
+\texttt{if(0)} block (\loc{rmg_tddft.cpp}{485--494}). It forms
+$\varepsilon_a\langle\br\,u_a|u_b\rangle$ with the absolute cell coordinate
+and adds it with its conjugate transpose, i.e.\ it would evaluate the
+velocity through $\langle a|[\hat H,\hat r]|b\rangle = (\varepsilon_a -
+\varepsilon_b)\,r_{ab}$. This is valid only for eigenstates of a finite
+system and is ill-defined with periodic boundary conditions. The real
+overload throws an exception. The routine can be removed.
+
+%%====================================================================
+\section{Corrections to the July 2026 implementation notes}
+\label{sec:cur-july}
+%%====================================================================
+
+The untracked notes \file{readme-implementation-periodic-spin-tddft.tex}
+(July 2026, written against \texttt{explore-new} 6b1bd70) disagree with
+the code on four points. The correct statements, valid at
+\upstreamcommit\ and on all earlier versions covered here, are:
+\begin{enumerate}
+  \item \textbf{Kick.} The \texttt{vector potential} kick uses the
+        kinetic momentum matrix only, because \func{CurrentNlpp} is called
+        after the kick; it is added to $\Hmat_{-1}$ and $\Hmat_0$ and acts
+        with weight $\Delta t/2$ (Section~\ref{sec:pert-vp}, \ki{07},
+        \ki{10}).
+  \item \textbf{Symmetrization.} The written current is passed through
+        \func{symm_vec} after the $\bk$ and matrix reductions
+        (Section~\ref{sec:cur-symm}); for non-orthogonal cells this
+        changes it (\ki{16}).
+  \item \textbf{Real part of the trace.} $\mathrm{Tr}[\Pmat\mathbf M]$ is
+        real exactly for Hermitian $\Pmat$ and $\mathbf M$; taking the real
+        part discards only rounding errors, not a physical contribution
+        (Section~\ref{sec:cur-trace}).
+  \item \textbf{Diamagnetic term.} No diamagnetic or other explicitly
+        field-dependent term is included in the written current
+        (\ki{17}).
+\end{enumerate}

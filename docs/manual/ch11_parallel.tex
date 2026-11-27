@@ -1,0 +1,192 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Parallelization and performance}
+\label{ch:parallel}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter describes how the work of a TDDFT step is distributed over
+MPI processes and GPUs, where the memory goes, and which combination of
+options to use. Section~\ref{sec:distribution} introduced the two matrix
+layouts and Section~\ref{sec:processes} the process topology; here we
+add the communication pattern of each step, the GPU paths, and a cost
+model.
+
+%%====================================================================
+\section{Levels of parallelism}
+\label{sec:par-levels}
+%%====================================================================
+
+\begin{description}
+  \item[Spin.] In a collinear spin-polarized run each spin channel has its
+        own process group; the groups exchange densities once per
+        self-consistent iteration (\texttt{rho.get\_oppo()}).
+  \item[$\bk$ points.] The $\bk$ points are distributed over
+        \var{pct.kpsub_comm}; each process handles \var{ct.num_kpts_pe} of
+        them sequentially. The density and the current are reduced over
+        this communicator once per iteration and step.
+  \item[Real-space grid.] Within a $(\sigma,\bk)$ group the orbitals and
+        potentials are distributed over \var{pct.grid_comm} by domain
+        decomposition. Every grid integral (matrix elements, density) is a
+        local GEMM followed by a reduction over \var{pct.grid_comm}.
+  \item[Dense matrices.] The $\Nst\times\Nst$ matrices are distributed over
+        \var{eldyn_comm} in the block-cyclic or the tiled layout.
+  \item[GPUs.] GEMMs on the orbitals, the density product, and the
+        commutator expansion run on the device when \key{tddft_gpu} is
+        true.
+\end{description}
+
+%%====================================================================
+\section{Communication in one step}
+\label{sec:par-comm}
+%%====================================================================
+
+Table~\ref{tab:par-comm} lists the collective operations of one
+self-consistent iteration for one $\bk$ point.
+
+\begin{table}[h]
+\centering
+\caption{Collective communication in one self-consistent iteration.}
+\label{tab:par-comm}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}XL{3.1cm}@{}}
+\toprule
+Operation & What is communicated & Communicator \\
+\midrule
+Commutator expansion, tiled & Full $\Om$ gathered once (\func{TiledM_to_glob}); each term gathers the full product for the transposes (real) or the full left factor in \func{mgpu_zgemm_driver} (complex) & \var{pct.local_comm} \\
+Commutator expansion, block-cyclic & ScaLAPACK \texttt{pdgemm}/\texttt{pzgemm} and \texttt{pdtran} & \var{eldyn_comm} \\
+Convergence test of the series & One scalar maximum per term & \var{eldyn_comm} \\
+Density & Full $\Nst\times\Nst$ matrix gathered on every process (\texttt{MPI\_Allgather}, NCCL, or \func{GatherEigvectors}) & matrix communicator \\
+Density, $\bk$ sum & Fine-grid density & \var{pct.kpsub_comm} \\
+Opposite spin density & Fine-grid density & spin groups \\
+$\Delta\Hmat$ & Block columns of $\langle u|\Delta V|u\rangle$ & \var{pct.grid_comm} \\
+Convergence of $\Hmat$ & Scalar maximum & \var{eldyn_comm}, \var{pct.kpsub_comm}, and \var{pct.spin_comm} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Full matrices on every process.} Whatever the layout, several
+steps assemble a full $\Nst\times\Nst$ matrix on each process: the density
+update (every iteration), the generator $\Om$ in the tiled commutator
+expansion (every iteration), the left factor of every complex tiled GEMM,
+and, in Ehrenfest runs, the $N_{\mathrm{states}}\times N_{\mathrm{states}}$
+arrays of the basis transfer and of \func{gather_rho_matrix}. The memory
+per process therefore grows as $\Nst^2$ regardless of the number of
+processes, and the gathers dominate the communication for large $\Nst$.
+
+%%====================================================================
+\section{GPU paths}
+\label{sec:par-gpu}
+%%====================================================================
+
+\paragraph{Setup.} With \key{tddft_gpu} true (the default on GPU builds),
+the ScaLAPACK object is created with one group per grid process, so every
+process holds the full matrices and propagates them redundantly
+(\loc{rmg_tddft.cpp}{139--142}). The constructor allocates device copies
+of the four Hamiltonian matrices and of $\Pmat$, and a device pool for
+the orbitals and a work array (\loc{rmg_tddft.cpp}{218--268}). In every
+iteration the host matrices are copied to the device, propagated, and
+copied back (\loc{rmg_tddft.cpp}{1119--1149}).
+
+\paragraph{Tiled layout on GPUs.} With \key{tddft_tiledMM} the matrix
+communicator is the NCCL communicator; the density gather uses
+\texttt{ncclAllGather}, and the code stops if NCCL is not available
+(\loc{GetNewRho_rmgtddft.cpp}{96--112}). This is the only complex path with
+the correct sign of the propagator (\ki{18}).
+
+\paragraph{Single precision.} \key{tddft_floatprecision} converts the
+orbitals to single precision on the device for the density and the
+$\Delta\Hmat$ GEMMs (\loc{rmg_tddft.cpp}{244--266}); the matrices stay in
+double precision. It is not available on CPUs.
+
+\begin{knownissue}{23}{GPU builds assume full matrices on every process in the block-cyclic layout}
+On GPU builds the non-tiled branches of \func{HmatrixUpdate}
+(\loc{HmatrixUpdate.cpp}{241--253}) and \func{GetNewRho_rmgtddft}
+(\loc{GetNewRho_rmgtddft.cpp}{85--93}) treat the matrix as the full
+$\Nst\times\Nst$ array, independent of \key{tddft_gpu}. This is correct when
+every process holds the full matrix, which is the case with
+\key{tddft_gpu} true or with a subspace driver that uses one group per
+process. With \key{tddft_gpu} false and \key{subdiag_driver} set to
+\texttt{scalapack} or \texttt{elpa}, the matrices are distributed, and
+\func{HmatrixUpdate} writes $\Nst^2$ elements into the local block
+\var{Aij} of $n_2 < \Nst^2$ elements. \emph{Fix:} use the block-cyclic fill
+of the CPU branch, or reject this combination at input.
+\end{knownissue}
+
+%%====================================================================
+\section{Memory}
+\label{sec:par-memory}
+%%====================================================================
+
+Table~\ref{tab:par-memory} estimates the memory per process for one
+$\bk$ point, with $n_2$ the number of locally stored matrix elements
+($\Nst^2$ in the GPU and single-process cases, $\Nst^2/n_p$ in the tiled
+layout) and $s = 8$ or 16 bytes for real or complex \var{MatrixType}.
+
+\begin{table}[h]
+\centering
+\caption{Memory per process and $\bk$ point (dominant terms).}
+\label{tab:par-memory}
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Item & Size \\
+\midrule
+Hamiltonian matrices $\Hmat,\Hmat_0,\Hmat_1,\Hmat_{-1}$ & $4\,n_2\,s$ \\
+$\Pmat_0$, $\Pmat_1$, $\bar\Pmat$ & $3\times16\,n_2$ \\
+Velocity matrices (\texttt{vector potential}) & $3\times16\,n_2$, plus $16\,n_2$ for the laser \\
+Full matrix for the density update & $\Nst^2\times$\texttt{sizeof(OrbitalType)} (host), plus the same on the device \\
+Tiled commutator expansion & $8\Nst^2$ ($\Om$) and the full left factor of each complex GEMM, $16\Nst^2$ \\
+Orbitals & $(N_{\mathrm{states}} + 3\times$\key{state_block_size}$)\times$\var{pbasis_noncoll}$\times$\texttt{sizeof(OrbitalType)}; on GPUs twice that on the device \\
+Coordinate-weighted projectors & $4\times$ the projector memory (\loc{Kpoint.cpp}{114}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For $\Nst = 10^4$, one complex $\Nst\times\Nst$ matrix takes 1.6~GB. A GPU
+run that holds full matrices needs about 16~GB per $\bk$ point for the
+matrices alone; the tiled layout reduces the distributed part by $n_p$
+but not the gathered full matrices.
+
+%%====================================================================
+\section{Cost model}
+\label{sec:par-cost}
+%%====================================================================
+
+Let $N_g$ be the number of coarse-grid points per process, $n_{\mathrm{scf}}$
+the number of self-consistent iterations per step (typically 2--4), and
+$n_t$ the number of terms of the commutator series (typically 10--30).
+Counting a complex multiply--add as 8 floating-point operations, one step
+for one $\bk$ point costs about
+\begin{equation}
+  n_{\mathrm{scf}}\Big[\underbrace{8N_g\Nst^2}_{\text{density}}
+  + \underbrace{4N_g\Nst^2}_{\Delta\Hmat}
+  + \underbrace{16\,n_t\Nst^3/n_p}_{\text{commutator series}}\Big]
+  \label{eq:par-cost}
+\end{equation}
+operations per process in the complex case, plus the fine-grid work for
+$V_{\mathrm H}$ and $V_{\mathrm{xc}}$. The grid terms dominate for small
+active spaces and large grids; the commutator series dominates when
+$\Nst$ approaches $N_g n_p$. The velocity matrices cost
+$\mathcal O(N_g\Nst^2)$ once per \func{tddft_md} call.
+
+%%====================================================================
+\section{Recommended settings}
+\label{sec:par-recommend}
+%%====================================================================
+
+\begin{itemize}
+  \item \textbf{GPU runs:} \key{tddft_gpu} true, \key{tddft_tiledMM} true,
+        NCCL enabled. This is the only path free of \ki{18} and \ki{19}.
+  \item \textbf{CPU runs with complex orbitals} ($\bk$ points or
+        \texttt{vector potential}): \key{tddft_tiledMM} true, to avoid
+        \ki{19}; even-order responses still have \ki{18}.
+  \item \textbf{CPU runs at $\Gamma$ in \texttt{electric field} mode:}
+        either layout.
+  \item \textbf{Active space:} choose $N_{\mathrm{states}} - \Nstart$ as a
+        multiple of the number of processes in the matrix communicator
+        (Eq.~\eqref{eq:init-numst}); in the tiled layout this number must
+        divide $\Nst$ (\func{TiledM_to_glob} stops otherwise).
+  \item \textbf{Block size:} keep \key{scalapack_block_factor} $\le$
+        \key{state_block_size} (Section~\ref{sec:cur-kinetic}).
+  \item \textbf{Restart:} use the same number of processes and the same
+        layout (Section~\ref{sec:init-restart}).
+\end{itemize}

@@ -1,0 +1,72 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Input keys}
+\label{app:inputs}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+Table~\ref{tab:app-keys} lists the input keys that control or affect a
+TDDFT run, with their defaults and the line of
+\file{Input/ReadCommon.cpp} (\upstreamcommit) where they are registered.
+Keys marked $\ast$ are general RMG keys that matter for TDDFT. Most
+TDDFT keys belong to the group \texttt{TDDFT\_OPTIONS} of the generated
+input documentation.
+
+\begin{longtable}{@{}L{4.3cm}L{2.6cm}L{1.0cm}L{5.7cm}L{1.5cm}@{}}
+\caption{Input keys for TDDFT and Ehrenfest dynamics.}
+\label{tab:app-keys}\\
+\toprule
+Key & Default & Line & Meaning & See \\
+\midrule
+\endfirsthead
+\toprule
+Key & Default & Line & Meaning & See \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{5}{@{}l}{\emph{Run control}}\\
+\key{calculation_mode}$^\ast$ & \texttt{Quench Electrons} & 423 & \texttt{TDDFT} or \texttt{TDDFT CVE} & \ref{sec:entry} \\
+\key{tddft_steps} & 2000 & 819 & Electronic steps per \func{tddft_md} call & \ref{tab:init-keys} \\
+\key{tddft_time_step} & 0.2 & 681 & $\Delta t$ (a.u.); for \texttt{TDDFT CVE} replaced by \key{ionic_time_step}/\key{tddft_steps} & \ref{sec:eh-scheme} \\
+\key{tddft_start_state} & 0 & 824 & Frozen states $\Nstart$ & \ref{sec:init-active} \\
+\key{unoccupied_states_per_kpoint}$^\ast$ & $-1$ (automatic) & 711 & Sets $N_{\mathrm{states}}$ and hence $\Nst$ & \ref{sec:init-active} \\
+\key{tddft_noscf} & false & 245 & Skip the ground-state calculation & \ref{tab:init-keys} \\
+\key{restart_tddft} & false & 233 & Continue from TDDFT restart files & \ref{sec:init-restart}, \ki{03} \\
+\key{write_data_period}$^\ast$ & $-1$ ($\to500$) & 868 & Checkpoint interval & \ref{sec:init-restart} \\
+\key{tddft_energy} & false & 247 & Write the energy terms & \ref{sec:out-energy}, \ki{24} \\
+\multicolumn{5}{@{}l}{\emph{Files}}\\
+\key{input_wave_function_file}$^\ast$ & \file{Waves/wave.out} & 193 & Ground state read by TDDFT & \ref{sec:init-ground} \\
+\key{output_wave_function_file}$^\ast$ & \file{Waves/wave.out} & 218 & Ground state written & \ref{sec:init-ground} \\
+\key{input_tddft_file} & \file{Waves/wave_tddft.out} & 198 & TDDFT restart read & \ref{sec:init-restart} \\
+\key{output_tddft_file} & \file{Waves/wave_tddft.out} & 223 & TDDFT restart written & \ref{sec:init-restart} \\
+\multicolumn{5}{@{}l}{\emph{Perturbation}}\\
+\key{tddft_mode} & \texttt{electric field} & 228 & \texttt{electric field}, \texttt{point charge}, \texttt{vector potential}, \texttt{EH pair} & \ref{tab:modes} \\
+\key{electric_field_tddft} & $(0,0,0)$ & 1449 & Kick strength or laser amplitude (Ha/bohr); meaning depends on the mode & \ki{01}, \ki{09} \\
+\key{tddft_qpos} & $(0,0,0)$ & 1418 & Position of the point charge (Cartesian, bohr) & \ref{sec:pert-qpoint} \\
+\key{tddft_qgau} & 1.0 & 1427 & Gaussian width of the point charge & \ref{sec:pert-qpoint} \\
+\key{tddft_ehpair} & $(0,0,0,1)$ & 1423 & $\bk$ index, hole and electron offsets from the band edges, number of electrons & \ref{sec:pert-ehpair}, \ki{13} \\
+\key{tddft_laser_pulse} & false & 241 & Gaussian laser pulse (\texttt{vector potential} only) & \ref{sec:pert-laser}, \ki{12} \\
+\key{tddft_laser_pulse_para} & $(1.0, 10, 10)$ & 677 & $\hbar\omega_0$ (eV), $t_0$, $\tau$ (a.u.) & \ref{sec:pert-laser}, \ki{11} \\
+\key{BerryPhase}$^\ast$ & false & 1432 & Berry-phase polarization; also changes the frame of the field & \ref{sec:out-bp}, \ki{01} \\
+\key{BerryPhaseDirection}$^\ast$ & 2 & 1438 & Direction of the Berry-phase string & \ref{sec:out-bp} \\
+\key{dipole_correction}$^\ast$ & $(0,0,0)$ & 270 & Dipole correction; also sets the dipole center & \ki{21} \\
+\multicolumn{5}{@{}l}{\emph{Parallelization and precision}}\\
+\key{tddft_gpu} & true & 235 & Propagate on the GPU (forced false on CPU builds) & \ref{sec:par-gpu} \\
+\key{tddft_tiledMM} & false & 239 & Tiled instead of block-cyclic matrices & \ref{sec:par-recommend}, \ki{19} \\
+\key{tddft_floatprecision} & false & 243 & Single-precision orbitals on the GPU & \ref{sec:par-gpu} \\
+\key{subdiag_driver}$^\ast$ & \texttt{auto} & 331 & Determines the matrix process grid & \ki{23} \\
+\key{scalapack_block_factor}$^\ast$ & 0 (automatic) & 994 & Block size of the block-cyclic layout & \ref{sec:par-recommend} \\
+\key{state_block_size}$^\ast$ & 64 & 716 & Orbital block size & \ref{sec:par-recommend} \\
+\key{kpoint_distribution}$^\ast$ & $-1$ (automatic) & 1492 & Processes per $\bk$ group & \ref{sec:par-levels} \\
+\key{use_symmetry}$^\ast$ & 2 & 1090 & Symmetry operations averaged by \func{symm_vec}, which is applied to the current in every case & \ki{16} \\
+\multicolumn{5}{@{}l}{\emph{Ehrenfest dynamics}}\\
+\key{max_md_steps}$^\ast$ & 100 & 878 & Ionic steps (one fewer are run) & \ref{sec:eh-integrator} \\
+\key{ionic_time_step}$^\ast$ & 50.0 & 686 & $\Delta t_{\mathrm{ion}}$ (a.u.) & \ref{sec:eh-scheme} \\
+\key{tddft_predictor} & false & 237 & Used only by \func{MolecularDynamics} & \ref{tab:init-keys} \\
+\multicolumn{5}{@{}l}{\emph{Regression tests}}\\
+\key{LOPTICS}$^\ast$ & false & 1502 & Linear optics from the ground state; compared by \file{check_tddft.py} & \ref{sec:ver-regression} \\
+\end{longtable}
+
+\paragraph{Keys on older branches.} \texttt{develop-Ehrenfest} has
+\key{max_tddft_md_steps} for the outer loop of its \func{RmgTddft}
+(Chapter~\ref{ch:legacy}). The keys for the laser, \texttt{EH pair}, and the
+Beeman integrator do not exist on the sandbox branches.

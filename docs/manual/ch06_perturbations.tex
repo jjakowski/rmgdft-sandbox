@@ -1,0 +1,426 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Perturbations}
+\label{ch:perturbations}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter describes every perturbation selected by \key{tddft_mode}
+(Table~\ref{tab:modes}): where it is applied in the code, which operator
+it adds, with which time profile, and how strong it actually is. The
+last point needs care, because the strength that enters the propagation
+differs from the number given in the input in a different way for each
+mode. Section~\ref{sec:pert-normalization} collects the factors needed
+to normalize the response.
+
+%%====================================================================
+\section{How an external term enters a time step}
+\label{sec:pert-mechanism}
+%%====================================================================
+
+All external perturbations share one mechanism. The code never rebuilds
+the Hamiltonian from scratch in plain TDDFT runs: \var{Hmatrix_cpu}
+starts as the diagonal matrix of eigenvalues and accumulates only the
+matrices of the changes of the self-consistent potential
+(Section~\ref{sec:tddft-md}, steps S4e--S4g). An external term is
+therefore added to the start-point matrix $\Hmat_0 = \Hmat(t)$ (and to
+$\Hmat_{-1}$, which feeds only the extrapolation), but never to the
+end-point matrix $\Hmat(t+\Delta t)$, which is replaced by the field-free
+\var{Hmatrix_cpu} after the first self-consistent iteration. The
+converged Magnus generator of the step is then
+\begin{equation}
+  \Om = \frac{\Delta t}{2}\big[\Hmat_{\mathrm{ff}}(t) + \mathbf V_{\mathrm{ext}}(t)
+        + \Hmat_{\mathrm{ff}}(t+\Delta t)\big],
+  \label{eq:pert-omega}
+\end{equation}
+where $\Hmat_{\mathrm{ff}}$ is the field-free Hamiltonian and
+$\mathbf V_{\mathrm{ext}}$ the external matrix. The external term is
+weighted by $\Delta t/2$ instead of $\Delta t$ and is sampled at the
+start of the step.
+
+\begin{knownissue}{07}{External perturbations enter the Magnus generator with weight 1/2}
+Because an external matrix is added to $\Hmat(t)$ but not to
+$\Hmat(t+\Delta t)$, the trapezoidal rule of Eq.~\eqref{eq:th-magnus}
+gives it half its nominal weight, Eq.~\eqref{eq:pert-omega}. For the
+kicks (\texttt{electric field}, \texttt{point charge}, \texttt{vector
+potential}) this halves the impulse; the effective strengths are given in
+Section~\ref{sec:pert-normalization}. For the laser pulse it halves the
+vector potential at every step and samples it at the start of the step,
+which shifts it by $\Delta t/2$. A toy model that reproduces the matrix
+bookkeeping of \func{tddft_md}
+(\file{scripts/check_laser_scheme.py}) gives a response ratio of
+$0.5000$ relative to the nominal pulse, and agrees with a pulse of half
+amplitude to $3\%$ ($=\omega\Delta t/2$, the phase of the half-step
+shift). \emph{Fix:} add the external term also to $\Hmat(t+\Delta t)$ in
+every self-consistent iteration (for the laser, with $A(t+\Delta t)$), or
+define the kick strength with the factor $1/2$ included.
+\end{knownissue}
+
+%%====================================================================
+\section{Length-gauge kick: \texttt{electric field}}
+\label{sec:pert-efield}
+%%====================================================================
+
+\paragraph{Operator.} \func{init_efield} adds the potential energy of an
+electron in a uniform field,
+\begin{equation}
+  V(\br) = \Evec_0\cdot\br,
+  \label{eq:pert-efield}
+\end{equation}
+to a zeroed fine-grid array (\loc{init_efield.cpp}{75}). The sign is
+correct for $q_e = -1$: the force on an electron is $-\Evec_0$. The
+potential is transferred to the coarse grid with \func{GetVtotPsi}, its
+matrix $\langle u_a|V|u_b\rangle$ is built with \func{HmatrixUpdate} into
+\var{Akick_cpu}, and $\mathbf V/\Delta t$ is added to $\Hmat_0$ and copied
+to $\Hmat_{-1}$ (\loc{rmg_tddft.cpp}{426--444}).
+
+\paragraph{Coordinates.} The coordinate is measured from the corner of
+the cell. Within the cell $V$ is linear; at the cell boundary it jumps by
+$\Evec_0\cdot\mathbf a_i$, so on the periodic grid it is a sawtooth.
+The kick is meaningful only for a finite system surrounded by enough
+vacuum that the density vanishes near the jump.
+
+\begin{knownissue}{08}{\texttt{init\_efield} assumes an axis-aligned cell}
+The coordinates are computed as $r_x = (j_x h_x + \text{offset})\,L_x$,
+with $h_x$ the fractional grid spacing and $L_x$ the length along the
+first axis (\loc{init_efield.cpp}{57--74}). These are Cartesian
+coordinates only when the lattice vectors are along $x$, $y$, $z$. For a
+non-orthogonal cell the potential is $\Evec_0$ dotted with scaled
+fractional coordinates, so the direction of the perturbing field differs
+from the input. \func{init_point_charge_pot} handles the metric correctly
+and shows how to fix this.
+\end{knownissue}
+
+\paragraph{Strength.} With the weight of \ki{07}, the impulse is
+\begin{equation}
+  \int\Evec(t)\,dt = \frac{\Evec_0}{2},
+  \qquad \Evec(t) = \frac{\Evec_0}{2}\,\delta(t),
+  \label{eq:pert-efield-strength}
+\end{equation}
+independent of $\Delta t$. Since the matrix added to the Hamiltonian is
+$\mathbf V/\Delta t$, the input value $\Evec_0$ is effectively an impulse,
+in atomic units of field times time, and not a field in Ha/bohr as the
+input description states.
+
+\paragraph{Observable.} In this mode the code writes the dipole moment
+of the total charge density (\file{*_dipole.dat}, Chapter~\ref{ch:output}).
+
+\begin{agentnote}
+Nothing prevents \texttt{electric field} from being combined with $\bk$
+sampling or with an extended system. The run completes, but the
+sawtooth potential is not a valid perturbation of a crystal. A check of
+the mode against the boundary conditions and the $\bk$ set at startup
+was suggested in the earlier theory document (its GAP-7) and is still
+missing.
+\end{agentnote}
+
+%%====================================================================
+\section{Point charge: \texttt{point charge}}
+\label{sec:pert-qpoint}
+%%====================================================================
+
+\func{init_point_charge_pot} sets, on the coarse grid, the potential of a
+Gaussian charge distribution centered at \key{tddft_qpos} (Cartesian,
+bohr) with width $\sigma_q$ = \key{tddft_qgau} (default 1.0 bohr):
+\begin{equation}
+  V(\br) = \frac{\mathrm{erf}(|\br - \mathbf R_q|/\sigma_q)}{|\br - \mathbf R_q|},
+  \qquad V(\mathbf R_q) = \frac{2}{\sqrt\pi\,\sigma_q},
+  \label{eq:pert-qpoint}
+\end{equation}
+where the distance is the minimum-image distance computed with the
+lattice metric (\file{init_point_charge_pot.cpp}). As an electron
+potential energy, $V > 0$ corresponds to a smeared charge of $-1$, i.e.\
+a repulsive perturbation. The potential of the periodic images is not
+included, and $V$ is discontinuous where the minimum image changes. The
+matrix of $V$ is applied exactly like the length-gauge kick, so the
+impulse is $\int V\,dt = V/2$.
+
+\begin{agentnote}
+\func{init_point_charge_pot} ends with a debugging loop that prints the
+first \var{PZ0_GRID} values of the potential from every process. Remove
+it before using this mode in large runs.
+\end{agentnote}
+
+%%====================================================================
+\section{Velocity-gauge kick: \texttt{vector potential}}
+\label{sec:pert-vp}
+%%====================================================================
+
+\paragraph{Operator.} In the constructor, \func{VecPHmatrix} builds the
+kinetic momentum matrices (\loc{rmg_tddft.cpp}{472}),
+\begin{equation}
+  M^{\mathrm{kin}}_{ab,\alpha} = \iu\,\big\langle(\nabla_\alpha + \iu k_\alpha)u_a\big|u_b\big\rangle
+  = \big\langle u_a\big|-\iu\nabla_\alpha + k_\alpha\big|u_b\big\rangle,
+  \label{eq:pert-mkin}
+\end{equation}
+the second form following from integration by parts on the periodic
+cell. Unless \key{tddft_laser_pulse} is set, the code then adds
+\begin{equation}
+  \Delta\Hmat = \sum_\alpha\kappa_\alpha\,\mathbf M^{\mathrm{kin}}_\alpha
+  \label{eq:pert-vp-kick}
+\end{equation}
+to $\Hmat_{-1}$ and copies it to $\Hmat_0$ (\loc{rmg_tddft.cpp}{474--481}),
+where $\kappa_\alpha$ are the three numbers of \key{electric_field_tddft}
+(\var{ct.efield_tddft_crds}, subject to \ki{01}). Only afterwards does
+\func{CurrentNlpp} add the nonlocal contribution to the matrices
+(\loc{rmg_tddft.cpp}{483}), so the perturbing operator contains the
+kinetic momentum only. This order is the same in all four code versions
+of this manual.
+
+\paragraph{Strength.} Comparing with the linear coupling
+$c^{-1}\Avec\cdot\phat$ identifies $A_\alpha/c = \kappa_\alpha$ while the
+term is present. With the weight of \ki{07},
+\begin{equation}
+  \mathcal A_{0,\alpha} = \int A_\alpha(t)\,dt = \frac{c\,\kappa_\alpha\Delta t}{2},
+  \qquad
+  E_\alpha(\omega) = -\frac{\iu\omega}{c}\,\frac{\mathcal A_{0,\alpha}}{\sqrt{2\pi}}
+  = -\frac{\iu\omega\,\kappa_\alpha\Delta t}{2\sqrt{2\pi}}
+  \label{eq:pert-vp-strength}
+\end{equation}
+(Eq.~\eqref{eq:th-A0}). Unlike the length-gauge kick, no factor
+$1/\Delta t$ is applied, so the strength of the perturbation is
+proportional to the time step.
+
+\begin{knownissue}{09}{\texttt{electric\_field\_tddft} has a different meaning in each mode}
+The same three input numbers define three different perturbations:
+\begin{itemize}
+  \item \texttt{electric field}: an impulse $\int\Evec\,dt = \Evec_0/2$
+        (Eq.~\eqref{eq:pert-efield-strength}), independent of
+        $\Delta t$;
+  \item \texttt{vector potential} without laser: an impulse
+        $\mathcal A_0 = c\kappa\Delta t/2$ in the vector potential
+        (Eq.~\eqref{eq:pert-vp-strength}), proportional to $\Delta t$;
+  \item \texttt{vector potential} with laser: the peak field $E_0$ of the
+        pulse (Section~\ref{sec:pert-laser}), which in turn enters with
+        half weight and opposite sign.
+\end{itemize}
+The input description (``electric field ... Ha/bohr'') fits none of
+these exactly. Changing \key{tddft_time_step} changes the strength of the
+velocity-gauge kick; spectra normalized by $\kappa$ alone are then not
+comparable between runs with different time steps. The earlier theory
+document noted the double meaning as its GAP-8.
+\end{knownissue}
+
+\begin{knownissue}{10}{The velocity-gauge perturbation omits the nonlocal phase and the $A^2$ term}
+The perturbing matrix of Eq.~\eqref{eq:pert-vp-kick}, and the laser
+matrix \var{VecMatrix_cpu} built from it (\loc{rmg_tddft.cpp}{765--771}),
+contain only the kinetic momentum. The term linear in $\Avec$ of the
+phased pseudopotential, $(\iu q_e/\hbar c)\,\Avec\cdot[\rhat,\VNL]$ of
+Eq.~\eqref{eq:th-VNL-phase}, is missing, so the perturbation is not
+gauge-consistent with the length gauge; the error grows with the
+nonlocality of the pseudopotentials. The $A^2/(2c^2)$ term is also
+missing; it is a multiple of the identity and does not affect $\Pmat$, but
+it matters for the energy. For the kick, both terms act only during the
+first step; for the laser pulse they act throughout the pulse.
+\emph{Fix:} build the laser matrix after \func{CurrentNlpp}, i.e.\ from
+the full velocity matrix, which is exactly the first-order velocity-gauge
+coupling.
+\end{knownissue}
+
+\paragraph{Restart.} The test \texttt{pre\_steps == 0} that guards the
+kick is always true in the constructor, because \var{pre_steps} is read
+from the restart file only afterwards. In a restarted run the kick is
+nevertheless removed, because the restart overwrites $\Hmat_{-1}$ and
+$\Hmat_0$ (Section~\ref{sec:constructor}, step C16).
+
+%%====================================================================
+\section{Laser pulse}
+\label{sec:pert-laser}
+%%====================================================================
+
+\paragraph{Input.} With \key{tddft_laser_pulse} true and \key{tddft_mode}
+$=$ \texttt{vector potential}, the key \key{tddft_laser_pulse_para}
+gives $(\omega_0, t_0, \tau)$, with $\omega_0$ in eV (converted to Ha at
+\loc{ReadCommon.cpp}{1840}) and $t_0$, $\tau$ in atomic units of time;
+the default is $(1.0, 10.0, 10.0)$. The documented field is
+\begin{equation}
+  \Evec(t) = \Evec_0\cos(\omega_0t)\,e^{-(t-t_0)^2/\tau^2},
+  \label{eq:pert-laser-E}
+\end{equation}
+with $\Evec_0$ given by \key{electric_field_tddft}
+(\loc{ReadCommon.cpp}{677--679}).
+
+\paragraph{Implementation.} In \func{tddft_md}, step P3 builds
+$\mathbf V = \sum_\alpha\kappa_\alpha\mathbf M^{\mathrm{kin}}_\alpha$ in
+\var{VecMatrix_cpu}. At the start of every time step a scalar $a(t)$ is
+computed from \var{total_time} and $a(t)\,\mathbf V$ is added to $\Hmat_0$
+and $\Hmat_{-1}$ (\loc{rmg_tddft.cpp}{1075--1096}):
+\begin{equation}
+  a(t) =
+  \begin{cases}
+    \dfrac{\sqrt\pi\,\tau}{2}\,e^{-\omega_0^2\tau^2/4}\,
+    \mathrm{Re}\Big\{e^{\iu\omega_0t}\Big[1 + \mathrm{erf}\Big(\dfrac{t-t_0}{\tau} - \dfrac{\iu\omega_0\tau}{2}\Big)\Big]\Big\},
+    & \omega_0\tau < 10,\\[10pt]
+    \dfrac{\sin(\omega_0t)}{\omega_0}\,e^{-(t-t_0)^2/\tau^2},
+    & \omega_0\tau \ge 10 .
+  \end{cases}
+  \label{eq:pert-laser-code}
+\end{equation}
+The value of $a(t)$ is printed to the log at every step
+(``time, vector pot''). The constructor kick is skipped when the laser is
+on.
+
+\paragraph{Comparison with the theory.} The coupling $c^{-1}\Avec\cdot\phat$
+with $\Avec/c = -\Evec_0F(t)$ (Eq.~\eqref{eq:th-laser-A}) requires
+$a(t) = -F(t)$. Equation~\eqref{eq:pert-laser-code} differs in three
+ways: the phase factor is $e^{\iu\omega_0t}$ instead of $e^{\iu\omega_0t_0}$
+in the first branch, the overall sign is opposite, and the second branch
+is the slowly-varying-envelope approximation of $F$. We checked both
+branches against direct quadrature of $F(t)$ with
+\file{scripts/check_laser_At.py}; Table~\ref{tab:pert-laser-check} lists
+the results.
+
+\begin{table}[h]
+\centering
+\caption{Closed-form vector potential of the laser pulse compared with
+quadrature of $F(t)$. Errors are $\max_t|a(t) - F(t)|/\max_t|F(t)|$ on
+$0\le t\le t_0 + 4\tau$; the corrected form uses $e^{\iu\omega_0t_0}$.
+The sign of the code is ignored in the third column.}
+\label{tab:pert-laser-check}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Case & $\omega_0$ (eV) & $t_0$, $\tau$ (a.u.) & $\omega_0\tau$ & code, Eq.~\eqref{eq:pert-laser-code} & corrected form \\
+\midrule
+A & 1.5 & 200, 50 & 2.76 & 1.36 & $8\times10^{-10}$ \\
+B & 1.5 & 0, 50 & 2.76 & 1.54 & $7\times10^{-10}$ \\
+C & 3.0 & 300, 90 & 9.92 & 1.81 & $3\times10^{-8}$ \\
+D & 3.0 & 300, 92 & 10.14 & 0.085 & $3\times10^{-8}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The first branch is wrong by an amount of the order of the signal
+itself whenever $\omega_0\tau < 10$, i.e.\ for all short pulses; the
+error is not small even for $t_0 = 0$ (case B). The second branch is
+correct to $\mathcal O(1/\omega_0\tau)$: its error is $8.5\%$ at
+$\omega_0\tau = 10$ and decreases to $1.2\%$ at $\omega_0\tau = 74$.
+A numerically stable exact form for all $\omega_0\tau$ uses the
+Faddeeva function $w(z)$,
+\begin{equation}
+  F(t) = \frac{\sqrt\pi\,\tau}{2}\,\mathrm{Re}\Big\{e^{\iu\omega_0t_0}\,
+  e^{-x^2 + \iu\omega_0\tau x}\,w\big(-\tfrac{\omega_0\tau}{2} - \iu x\big)\Big\},
+  \qquad x = \frac{t - t_0}{\tau},
+  \label{eq:pert-laser-faddeeva}
+\end{equation}
+which agrees with quadrature to $10^{-6}$ or better for $\omega_0\tau$
+from 2.8 to 74 and avoids the overflow of $e^{\omega_0^2\tau^2/4}$ that
+motivates the switch at $\omega_0\tau = 10$.
+
+\begin{knownissue}{11}{Laser vector potential: wrong phase for $\omega_0\tau<10$ and opposite sign}
+In \loc{rmg_tddft.cpp}{1086} the phase factor is
+$e^{\iu\omega_0t}$ (\texttt{cos(wt), sin(wt)} with \texttt{wt = omega*total\_time});
+the correct factor is $e^{\iu\omega_0t_0}$. For $\omega_0\tau < 10$ the
+applied vector potential is then not the integral of the documented
+field (Table~\ref{tab:pert-laser-check}). In both branches the sign is
+opposite to $\Avec/c = -\Evec_0F$, so the applied field is
+$-\Evec_0\cos(\omega_0t)e^{-(t-t_0)^2/\tau^2}$, and with \ki{07} its
+amplitude is halved. \emph{Fix:} replace \texttt{wt} by
+$\omega_0t_0$ in line 1086, change the sign of \texttt{At}, and
+preferably use Eq.~\eqref{eq:pert-laser-faddeeva} for all $\omega_0\tau$.
+\end{knownissue}
+
+\paragraph{Residual vector potential.} After the pulse, $a(t)$ tends to
+$F(\infty) = \sqrt\pi\,\tau\,e^{-\omega_0^2\tau^2/4}\cos(\omega_0t_0)$,
+which is not small for short pulses. The constant term then remains in
+the Hamiltonian, the propagation continues under a uniform $\bk$ shift,
+and the current is measured without the corresponding diamagnetic term
+(\ki{17}).
+
+\begin{knownissue}{12}{A laser pulse in other modes dereferences an empty matrix}
+\var{VecMatrix_cpu} is allocated only for \texttt{vector potential}
+(\loc{rmg_tddft.cpp}{200--208}) and filled only in that mode
+(\loc{rmg_tddft.cpp}{753--778}), but the laser block in the time loop
+(\loc{rmg_tddft.cpp}{1075--1096}) does not test the mode. With
+\key{tddft_laser_pulse} true and any other \key{tddft_mode}, \texttt{daxpy}
+reads $n_2$ elements from the data pointer of an empty vector, which is
+undefined behavior and usually a crash. \emph{Fix:} test the mode at
+input, or guard the block with \texttt{ct.tddft\_mode == VECTOR\_POT}.
+\end{knownissue}
+
+%%====================================================================
+\section{Electron--hole pair: \texttt{EH pair}}
+\label{sec:pert-ehpair}
+%%====================================================================
+
+This mode starts from a non-equilibrium population instead of applying a
+field. The four integers of \key{tddft_ehpair} are a $\bk$-point index,
+an offset $n_h$ below the valence-band maximum, an offset $n_e$ above the
+conduction-band minimum, and the number of electrons $q$ to move
+(default $(0,0,0,1)$). The constructor (\loc{rmg_tddft.cpp}{550--690})
+\begin{enumerate}
+  \item takes $\mathrm{VBM} = N_{\mathrm{el}}/2 - 1$, the hole state
+        $h = \mathrm{VBM} - n_h$ and the electron state
+        $e = \mathrm{VBM} + 1 + n_e$;
+  \item at the selected $\bk$ point, subtracts $q$ from $f_h$ and adds it
+        to $f_e$, clipping to $[0,2]$, and sets $\Pmat(0)$ to the
+        resulting diagonal matrix;
+  \item rebuilds the density, the potentials, and the full Hamiltonian
+        from this $\Pmat(0)$ with \func{HSmatrix}.
+\end{enumerate}
+The initial density matrix is diagonal, i.e.\ an incoherent population,
+so the dynamics is driven by the change of the self-consistent potential.
+No dipole or current file is written in this mode; the occupation files
+in \file{TDDFT_OCC/} and, with \key{tddft_energy}, the energy file are the
+output.
+
+\begin{knownissue}{13}{\texttt{EH pair} assumes a spin-unpolarized insulator}
+The valence-band maximum is taken as $N_{\mathrm{el}}/2 - 1$
+(\loc{rmg_tddft.cpp}{550}), which is correct only for doubly occupied
+bands. In a collinear spin-polarized run the same state indices are used
+in both spin channels, $q$ electrons are moved in each channel, and the
+occupations are clipped at 2 instead of 1. For open-shell systems such
+as the NV$^-$ center the selected states are wrong. The amount $q$ is an
+integer, so fractional excitations are not possible.
+\end{knownissue}
+
+%%====================================================================
+\section{Perturbations in Ehrenfest runs}
+\label{sec:pert-ehrenfest}
+%%====================================================================
+
+In \texttt{TDDFT CVE} runs the first call of \func{tddft_md} rebuilds the
+Hamiltonian and erases the kicks of the constructor (\ki{04}). Only
+\texttt{EH pair}, which acts through $\Pmat(0)$, and the laser pulse,
+which is added inside the time loop, perturb the electrons. In addition,
+the nonlocal contribution to the current matrices is zero in these runs
+(\ki{15}).
+
+%%====================================================================
+\section{Normalization of the response}
+\label{sec:pert-normalization}
+%%====================================================================
+
+Table~\ref{tab:pert-normalization} collects the effective perturbation
+for each mode, in atomic units. The response functions follow from
+Section~\ref{sec:th-response}; Chapter~\ref{ch:postprocessing} gives the
+complete procedure, including the conversion of the written current to
+the physical current density.
+
+\begin{table}[h]
+\centering
+\caption{Effective perturbation in each mode (atomic units). $\Evec_0$ or
+$\bm\kappa$ is the input \key{electric_field_tddft}; all entries include
+the weight $1/2$ of \ki{07}. Field spectra use the symmetric transform,
+Eq.~\eqref{eq:th-fourier}.}
+\label{tab:pert-normalization}
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Mode & Effective perturbation & Divide the response by \\
+\midrule
+\texttt{electric field} & $\Evec(t) = (\Evec_0/2)\,\delta(t)$ & $E_\beta(\omega) = E_{0,\beta}/(2\sqrt{2\pi})$ (dipole route: $\alpha = \Delta\mu(\omega)/E_\beta(\omega)$) \\
+\texttt{point charge} & $V(\br)\,\delta(t)/2$, Eq.~\eqref{eq:pert-qpoint} & --- (not a uniform field) \\
+\texttt{vector potential}, kick & $\Avec(t) = \mathcal A_0\,\delta(t)$, $\mathcal A_0 = c\bm\kappa\Delta t/2$ & $E_\beta(\omega) = -\iu\omega\kappa_\beta\Delta t/(2\sqrt{2\pi})$ \\
+\texttt{vector potential}, laser & $\Avec(t)/c = \tfrac12\bm\kappa\,a(t)$ sampled at step starts, $a(t)$ of Eq.~\eqref{eq:pert-laser-code} & $E_\beta(\omega)$ transformed from the logged $a(t)$ with the same routine as the current, not from Eq.~\eqref{eq:pert-laser-E} \\
+\texttt{EH pair} & initial occupations & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{agentnote}
+For the laser pulse, the safest normalization is to take the scalar
+$a(t)$ actually applied from the log (``time, vector pot''), multiply it
+by $\kappa_\beta/2$ to obtain $A_\beta(t)/c$, and differentiate
+numerically, $E_\beta(t) = -d(A_\beta/c)/dt$. This automatically includes the errors of \ki{11} and the
+weight of \ki{07}, which the analytic field of Eq.~\eqref{eq:pert-laser-E}
+does not.
+\end{agentnote}

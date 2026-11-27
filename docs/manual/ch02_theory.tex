@@ -1,0 +1,561 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Theory}
+\label{ch:theory}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter summarizes the theory that the TDDFT module implements:
+density-matrix propagation in a fixed orbital basis, the coupling to a
+uniform electric field in the length and velocity gauges, the current
+operator in the presence of nonlocal pseudopotentials, the propagator,
+the time profiles of the perturbations, and the response functions
+obtained from the time series. The derivations are given in the
+manuscript (Secs.~2.2--2.5 and Appendices~A--B of the periodic RT-TDDFT
+paper); here we keep the results and connect each of them to the code.
+
+The equations of this chapter are written, as in the manuscript, with
+$\hbar$, $m_e$, $c$, and the electron charge $q_e = -e$ explicit
+(Gaussian units). Setting $\hbar = m_e = e = 1$ and $q_e = -1$ gives the
+atomic-unit form used by the code (Table~\ref{tab:paper-code}). Where the
+code form differs in a way that matters, we give it explicitly.
+
+%%====================================================================
+\section{Density-matrix propagation in a fixed basis}
+\label{sec:th-density-matrix}
+%%====================================================================
+
+\paragraph{Basis and density matrix.} For each $\bk$ point and spin
+channel $\sigma$, the time-dependent Kohn--Sham orbitals are expanded in
+the fixed basis of $\Nst$ ground-state cell-periodic orbitals
+$\{u_{a\bk}^\sigma\}$, the active space. The one-particle density matrix
+in this basis is
+\begin{equation}
+  P_{ab,\bk}^\sigma(t) = \langle u_{a\bk}^\sigma|\hat\rho^\sigma_{\bk}(t)|u_{b\bk}^\sigma\rangle,
+  \qquad
+  P_{ab,\bk}^\sigma(0) = f_{a\bk}^\sigma\,\delta_{ab},
+  \label{eq:th-P}
+\end{equation}
+where $f_{a\bk}^\sigma$ are the ground-state occupations. Since the
+basis is orthonormal, the equation of motion is the Liouville--von
+Neumann equation without an overlap matrix,
+\begin{equation}
+  \iu\hbar\,\dot{\Pmat}_{\bk}^\sigma = \big[\Hmat_{\bk}^\sigma(t),\Pmat_{\bk}^\sigma(t)\big],
+  \qquad
+  H_{ab,\bk}^\sigma(t) = \langle u_{a\bk}^\sigma|\hat H_{\bk}^\sigma(t)|u_{b\bk}^\sigma\rangle .
+  \label{eq:th-lvn}
+\end{equation}
+
+\begin{theorylink}
+This is the molecular-orbital-basis density matrix of Gaussian-basis
+RT-TDDFT codes. In an atomic-orbital basis one propagates
+$\iu\hbar\,\dot{\mathbf P} = \mathbf S^{-1}\mathbf F\mathbf P -
+\mathbf P\mathbf F\mathbf S^{-1}$; here the Kohn--Sham orbitals are
+orthonormal on the grid, $\mathbf S = \mathbf 1$, and the equation
+reduces to Eq.~\eqref{eq:th-lvn}. The overlap reappears only in
+Ehrenfest dynamics, where the basis changes with the ionic positions
+(Chapter~\ref{ch:ehrenfest}).
+\end{theorylink}
+
+\paragraph{Density.} The density is reconstructed as the ground-state
+density plus the change carried by the active space,
+\begin{equation}
+  \rho^\sigma(\br,t) = \rho^\sigma_{\mathrm{gs}}(\br)
+  + \sum_{\bk} w_{\bk} \sum_{ab}
+    u^\sigma_{a\bk}(\br)\,\big[P^\sigma_{ab,\bk}(t) - f^\sigma_{a\bk}\delta_{ab}\big]\,
+    u^{\sigma *}_{b\bk}(\br),
+  \label{eq:th-rho}
+\end{equation}
+with normalized weights, $\sum_{\bk}w_{\bk} = 1$. The frozen states below
+$\Nstart$ contribute only through $\rho_{\mathrm{gs}}$. The truncation of
+the active space at the top is a convergence parameter: response
+requires transitions into unoccupied states, and only those inside the
+active space can be reached. Equation~\eqref{eq:th-rho} is implemented in
+\func{GetNewRho_rmgtddft} (Section~\ref{sec:index}).
+
+\paragraph{Spin.} In collinear spin-polarized calculations the two spin
+channels have separate density matrices and separate Hamiltonians. They
+are coupled only through the potentials: the Hartree potential depends
+on $\rho^\uparrow + \rho^\downarrow$, and the exchange--correlation
+potential on both spin densities. Spin flips, transverse spin dynamics,
+and spin--orbit mixing are not included.
+
+%%====================================================================
+\section{Coupling to a uniform electric field}
+\label{sec:th-gauges}
+%%====================================================================
+
+\paragraph{Two gauges.} In the electric-dipole approximation a uniform
+field $\Evec(t)$ is described either in the length gauge (LG) or in the
+velocity gauge (VG),
+\begin{equation}
+  \text{LG: } \Avec = 0,\;\; \Phi = -\Evec(t)\cdot\br;
+  \qquad
+  \text{VG: } \Avec = \Avec(t),\;\; \Phi = 0,
+  \qquad
+  \Evec(t) = -\frac1c\,\frac{d\Avec}{dt} .
+  \label{eq:th-potentials}
+\end{equation}
+The two are connected by the gauge function $\chi = \br\cdot\Avec(t)$
+(the G\"oppert-Mayer transformation~\cite{GoeppertMayer-1931,Mattiat-Luber-2022}),
+with $\Avec(t) = -c\int_{t_0}^{t}\Evec(t')\,dt'$. Orbitals transform with
+the phase
+\begin{equation}
+  \hat U_\chi(t) = \exp\!\Big[\frac{\iu q_e}{\hbar c}\,\chi(\br,t)\Big],
+  \label{eq:th-U}
+\end{equation}
+and observables as $\hat O' = \hat U_\chi\hat O\hat U_\chi^\dagger$.
+The LG potential $-\Evec\cdot\br$ is not lattice periodic, so it cannot
+be used with Bloch boundary conditions; the VG Hamiltonian contains only
+the uniform $\Avec(t)$ and is lattice periodic.
+
+\paragraph{Velocity-gauge Hamiltonian.} The transformed Hamiltonian is
+\begin{equation}
+  \hat H_V(t) = \frac{1}{2m_e}\Big[\phat - \frac{q_e}{c}\Avec(t)\Big]^2
+              + \Vloc[\rho](\br,t) + \hat V^{V}_{\mathrm{NL}}(t),
+  \label{eq:th-HV}
+\end{equation}
+where the local potentials are unchanged, because they commute with
+$\hat U_\chi$, while the nonlocal pseudopotential acquires a phase,
+\begin{equation}
+  V^{V}_{\mathrm{NL}}(\br,\br';t)
+  = \exp\!\Big[\frac{\iu q_e}{\hbar c}\,\Avec(t)\cdot(\br-\br')\Big]\,V_{\mathrm{NL}}(\br,\br')
+  = \hat V_{\mathrm{NL}} + \frac{\iu q_e}{\hbar c}\,\Avec(t)\cdot[\rhat,\hat V_{\mathrm{NL}}] + \mathcal O(A^2).
+  \label{eq:th-VNL-phase}
+\end{equation}
+For the separable form
+$\hat V_{\mathrm{NL}} = \sum_I\sum_{ij}|\beta_{Ii}\rangle D_{I,ij}\langle\beta_{Ij}|$
+the phase multiplies each projector,
+$\beta_{Ii}(\br)\to e^{\iu q_e\Avec\cdot\br/\hbar c}\beta_{Ii}(\br)$.
+Expanding the kinetic term,
+\begin{equation}
+  \frac{1}{2m_e}\Big[\phat - \frac{q_e}{c}\Avec\Big]^2
+  = \frac{\phat^2}{2m_e} - \frac{q_e}{m_ec}\,\Avec\cdot\phat + \frac{q_e^2A^2}{2m_ec^2},
+  \label{eq:th-kinetic-expansion}
+\end{equation}
+gives the linear coupling $-(q_e/m_ec)\,\Avec\cdot\phat$, which is
+$+c^{-1}\Avec\cdot\phat$ in atomic units, and the $A^2$ term, which is a
+multiple of the identity and does not change the dynamics of $\Pmat$
+(it only shifts the energy).
+
+\paragraph{Bloch form.} For cell-periodic orbitals the canonical momentum
+is $\phat\to\hbar(-\iu\nabla + \bk)$, and the uniform vector potential
+shifts the wave vector,
+\begin{equation}
+  \bk \;\to\; \bk_A(t) = \bk - \frac{q_e}{\hbar c}\Avec(t)
+  \qquad (\text{atomic units: } \bk + \Avec/c).
+  \label{eq:th-kA}
+\end{equation}
+Thus a vector-potential perturbation of a crystal is a uniform shift of
+all $\bk$ points; the nonlocal projectors must be shifted in the same
+way for the Hamiltonian to remain consistent.
+
+\paragraph{What the code implements.} The \texttt{electric field} mode
+adds the LG potential $q_e\Phi = +\Evec\cdot\br$ (atomic units) as a short
+impulse; the \texttt{vector potential} mode adds a term proportional to
+the kinetic momentum matrix. Neither the phase of
+Eq.~\eqref{eq:th-VNL-phase} nor the $A^2$ term is implemented
+(Chapter~\ref{ch:perturbations}).
+
+%%====================================================================
+\section{Velocity and current operators}
+\label{sec:th-current}
+%%====================================================================
+
+\paragraph{Heisenberg velocity.} The velocity operator follows from the
+Heisenberg equation for the position operator,
+$\hat v_\alpha = (\iu/\hbar)[\hat H_V,\hat r_\alpha]$. Local potentials
+commute with $\hat r_\alpha$, the kinetic term gives the mechanical
+momentum, and the nonlocal pseudopotential adds a commutator. The charge
+current operator is $\hat I_\alpha = q_e\hat v_\alpha$:
+\begin{equation}
+  \hat I_\alpha(t)
+  = \underbrace{\frac{q_e}{m_e}\hat p_\alpha}_{\text{paramagnetic}}
+  \;\underbrace{-\;\frac{q_e^2}{m_ec}A_\alpha(t)}_{\text{diamagnetic}}
+  \;+\;\underbrace{q_e\frac{\iu}{\hbar}\big[\hat V^{V}_{\mathrm{NL}}(t),\hat r_\alpha\big]}_{\text{nonlocal}} .
+  \label{eq:th-current-operator}
+\end{equation}
+The nonlocal term follows from the definition of the velocity, not from
+the vector potential, and is required in every gauge, including the
+length gauge~\cite{starace-1971,IsmailBeigi-2001-EM,pickard-mauri-2001}.
+Only the diamagnetic term and the phase of $\hat V^V_{\mathrm{NL}}$ depend
+explicitly on $\Avec(t)$; for $\Avec = 0$ the field-free operator is
+\begin{equation}
+  \hat I^{(0)}_\alpha = \frac{q_e}{m_e}\hat p_\alpha
+  + q_e\frac{\iu}{\hbar}\big[\hat V_{\mathrm{NL}},\hat r_\alpha\big].
+  \label{eq:th-I0}
+\end{equation}
+
+\paragraph{Macroscopic current.} The macroscopic charge-current density,
+averaged over the cell of volume $\Vcell$, is
+\begin{equation}
+  J_\alpha(t) = \sum_\sigma J^\sigma_\alpha(t),
+  \qquad
+  J^\sigma_\alpha(t) = \frac{1}{\Vcell}\sum_{\bk}w_{\bk}\,
+  \mathrm{Tr}\big[\Pmat^\sigma_{\bk}(t)\,\mathbf I^\sigma_{\bk,\alpha}(t)\big].
+  \label{eq:th-J}
+\end{equation}
+Here $\mathrm{Tr}$ includes the spin degeneracy through the occupations
+in $\Pmat$.
+
+\paragraph{Matrix elements.} With cell-periodic orbitals and the
+$\bk$-dependent projectors
+$\hat V_{\mathrm{NL},\bk} = e^{-\iu\bk\cdot\br}\hat V_{\mathrm{NL}}e^{\iu\bk\cdot\br}$,
+the field-free current matrix is
+\begin{equation}
+  I^{(0)}_{ab,\bk,\alpha}
+  = \frac{q_e}{m_e}\,\big\langle u_{a\bk}\big|-\iu\hbar\nabla_\alpha + \hbar k_\alpha\big|u_{b\bk}\big\rangle
+  + q_e\frac{\iu}{\hbar}\,\big\langle u_{a\bk}\big|\big[\hat V_{\mathrm{NL},\bk},\hat r_\alpha\big]\big|u_{b\bk}\big\rangle .
+  \label{eq:th-I0-matrix}
+\end{equation}
+For the separable pseudopotential the atomic position cancels in the
+commutator,
+\begin{equation}
+  \big[\hat V_{\mathrm{NL},\bk},\hat r_\alpha\big]
+  = \sum_I\sum_{ij}\Big(|\beta_{Ii,\bk}\rangle D_{I,ij}\langle d_\alpha\beta_{Ij,\bk}|
+  - |d_\alpha\beta_{Ii,\bk}\rangle D_{I,ij}\langle\beta_{Ij,\bk}|\Big),
+  \qquad \mathbf d = \br - \mathbf R_I,
+  \label{eq:th-nl-commutator}
+\end{equation}
+so only localized, atom-centered functions $\beta$ and $d_\alpha\beta$
+enter, and the commutator is well defined under periodic boundary
+conditions. Both terms of Eq.~\eqref{eq:th-I0-matrix} are Hermitian:
+$\nabla$ is anti-Hermitian, and so is the commutator of two Hermitian
+operators. Chapter~\ref{ch:current} describes how the code evaluates
+them.
+
+\paragraph{Instantaneous contribution.} To first order in $\Avec$, the
+explicitly field-dependent terms of Eq.~\eqref{eq:th-current-operator}
+contribute
+\begin{equation}
+  J^{\mathrm{inst}}_\alpha(t) = \frac{1}{\Vcell}\sum_{\sigma,\bk}w_{\bk}\,
+  \mathrm{Tr}\Big[\Pmat^\sigma_{\bk}(0)\,\frac{\partial\mathbf I^\sigma_{\bk,\alpha}}{\partial A_\beta}\Big]A_\beta(t),
+  \label{eq:th-Jinst}
+\end{equation}
+which follows $\Avec(t)$ without delay. Its kinetic part is
+$-q_e^2N_eA_\alpha(t)/(m_ec\Vcell)$, with $N_e$ the number of valence
+electrons in the cell, including the frozen ones; its nonlocal part
+involves $[\hat r_\beta,[\hat V_{\mathrm{NL}},\hat r_\alpha]]$. Through
+$\Evec(\omega) = -(\iu\omega/c)\Avec(\omega)$ this term adds a purely
+imaginary contribution $\propto\omega^{-1}$ to $\sigma(\omega)$. It does
+not change the absorption, but it is needed for
+$\mathrm{Re}\,\varepsilon(\omega)$; for an insulator it cancels the
+resonant term at $\omega\to0$, so that there is no Drude weight. The code
+does not compute it (Chapter~\ref{ch:current}).
+
+%%====================================================================
+\section{Propagator}
+\label{sec:th-propagator}
+%%====================================================================
+
+\paragraph{Magnus expansion.} Over one step, the exact solution of
+Eq.~\eqref{eq:th-lvn} is
+$\Pmat(t+\Delta t) = e^{-\iu\Om}\,\Pmat(t)\,e^{\iu\Om}$, with $\Om$ given
+by the Magnus series~\cite{Magnus-1954}. The code keeps the first term
+and evaluates the time integral with the trapezoidal rule,
+\begin{equation}
+  \Om = \frac{1}{\hbar}\int_t^{t+\Delta t}\Hmat(t')\,dt'
+  \;\approx\; \frac{\Delta t}{2\hbar}\big[\Hmat(t) + \Hmat(t+\Delta t)\big].
+  \label{eq:th-magnus}
+\end{equation}
+The resulting propagator is unitary for any $\Delta t$, so the trace,
+the Hermiticity, and the eigenvalues of $\Pmat$ are conserved up to the
+truncation of the exponential. The local error is $\mathcal O(\Delta t^3)$.
+
+\paragraph{Commutator expansion.} The similarity transform is evaluated
+as the series of nested commutators (the Baker--Campbell--Hausdorff
+form~\cite{Oteo-2000}),
+\begin{equation}
+  e^{-\iu\Om}\Pmat e^{\iu\Om} = \sum_{n=0}^{\infty}\frac{1}{n!}\,\mathbf C_n,
+  \qquad \mathbf C_0 = \Pmat,\quad \mathbf C_n = -\iu\,[\Om,\mathbf C_{n-1}],
+  \label{eq:th-bch}
+\end{equation}
+which the code sums recursively, $\mathbf T_n = \mathbf T_{n-1}\cdot(-\iu)[\Om,\cdot\,]/n$,
+until the largest element of the added term falls below a threshold
+($10^{-8}$, at most 100 terms). The series converges for any
+$\|\Om\|$, but the number of terms grows with $\|\Om\|\sim\Delta t\,
+\|\Hmat\|/\hbar$.
+
+\paragraph{Self-consistency.} Because $\Hmat(t+\Delta t)$ depends on
+$\Pmat(t+\Delta t)$ through the density, Eq.~\eqref{eq:th-magnus} is
+solved iteratively: $\Hmat(t+\Delta t)$ is first extrapolated linearly
+from $\Hmat(t)$ and $\Hmat(t-\Delta t)$ and then recomputed from the
+propagated density until it no longer changes. Chapter~\ref{ch:propagation}
+gives the details.
+
+\begin{agentnote}
+The trapezoidal rule of Eq.~\eqref{eq:th-magnus} is the reason why every
+external perturbation that the code adds only to the start-point matrix
+$\Hmat_0 = \Hmat(t)$ acts with half its nominal weight
+(\ki{07}). Any new time-dependent perturbation must be added to both
+endpoints, $\Hmat(t)$ and $\Hmat(t+\Delta t)$, to be integrated
+correctly.
+\end{agentnote}
+
+%%====================================================================
+\section{Time profiles of the perturbation}
+\label{sec:th-profiles}
+%%====================================================================
+
+The frequency dependence of the applied field must be divided out of the
+response, so the time profile of the perturbation matters as much as its
+gauge. Table~\ref{tab:th-profiles} lists the profiles relevant to the
+code.
+
+\begin{table}[h]
+\centering
+\caption{Time profiles of the perturbation. The Fourier transform is
+$f(\omega) = (2\pi)^{-1/2}\int f(t)e^{-\iu\omega t}dt$ (Section~\ref{sec:th-fourier}).}
+\label{tab:th-profiles}
+\small
+\begin{tabularx}{\textwidth}{@{}lllX@{}}
+\toprule
+Profile & Potential & Field & Use \\
+\midrule
+Impulse $\Evec$ (LG) & $\Phi = -\Evec_0\cdot\br\,\delta(t)$ & $\Evec(t) = \Evec_0\delta(t)$, $\Evec(\omega) = \Evec_0/\sqrt{2\pi}$ & \texttt{electric field} mode, finite systems \\
+Step $\Avec$ (VG) & $\Avec(t) = -c\Evec_0\Theta(t)$ & $\Evec(t) = \Evec_0\delta(t)$, $\Evec(\omega) = \Evec_0/\sqrt{2\pi}$ & standard VG form of the same physical kick; not implemented \\
+Impulse $\Avec$ (VG) & $\Avec(t) = \mathcal A_0\delta(t)$ & $\Evec(t) = -c^{-1}\mathcal A_0\delta'(t)$, $\Evec(\omega) = -\iu\omega\mathcal A_0/(c\sqrt{2\pi})$ & \texttt{vector potential} mode without laser \\
+Laser pulse & $\Avec(t) = -c\int^t\Evec\,dt'$ & $\Evec(t) = \Evec_0\cos(\omega_0t)\,e^{-(t-t_0)^2/\tau^2}$ & \texttt{vector potential} mode with \key{tddft_laser_pulse} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Impulse versus step.} An impulse in the scalar potential and
+a step in the vector potential describe the same physical field, a
+broadband pulse with a flat spectrum. An impulse in the vector potential
+is a different field: $\Evec\propto\delta'(t)$, whose spectrum grows
+linearly with $\omega$. The impulse-$\Avec$ scheme has two advantages for
+a code that measures the current with the field-free operator: after the
+impulse $\Avec = 0$, so the diamagnetic term and the phase of
+$\hat V^V_{\mathrm{NL}}$ vanish for $t > 0$, and the instantaneous current
+of Eq.~\eqref{eq:th-Jinst} is confined to $t = 0$. Its price is an extra
+factor $\iu\omega$ that must be divided out
+(Section~\ref{sec:th-response}).
+
+\paragraph{Finite-step realization.} The code applies each kick through
+the first time step: the perturbing matrix is added to $\Hmat(0)$, but not
+to $\Hmat(\Delta t)$, so the trapezoidal rule weights it by $\Delta t/2$
+(\ki{07}). For the \texttt{vector potential} kick with code coefficient
+$\kappa_\alpha$ (the three numbers of \key{electric_field_tddft}), the
+added matrix is $\sum_\alpha\kappa_\alpha\mathbf M_\alpha$, where
+$\mathbf M_\alpha$ is the matrix of $-\iu\nabla_\alpha + k_\alpha$
+(Chapter~\ref{ch:perturbations}). Comparing with the linear coupling
+$c^{-1}\Avec\cdot\phat$ of Eq.~\eqref{eq:th-kinetic-expansion} (atomic
+units) identifies $A_\alpha(t)/c = \kappa_\alpha$ during the first step.
+The integrated strength of the impulse is therefore
+\begin{equation}
+  \mathcal A_{0,\alpha} = \int A_\alpha(t)\,dt = \frac{c\,\kappa_\alpha\Delta t}{2}
+  \qquad\text{(atomic units)},
+  \label{eq:th-A0}
+\end{equation}
+valid for $\omega\Delta t\ll1$. For the \texttt{electric field} kick, the
+added matrix is $\langle u_a|\Evec_0\cdot\br|u_b\rangle/\Delta t$, and the
+same weight gives the impulse $\int\Evec\,dt = \Evec_0/2$, independent of
+$\Delta t$.
+
+\paragraph{Laser pulse.} For the Gaussian pulse of
+Table~\ref{tab:th-profiles},
+\begin{equation}
+\begin{split}
+  \frac{\Avec(t)}{c} &= -\Evec_0\,F(t),\qquad
+  F(t) = \int_{-\infty}^{t}\cos(\omega_0t')\,e^{-(t'-t_0)^2/\tau^2}dt' \\
+  F(t) &= \frac{\sqrt\pi\,\tau}{2}\,e^{-\omega_0^2\tau^2/4}\,
+    \mathrm{Re}\Big\{e^{\iu\omega_0t_0}\Big[1 + \mathrm{erf}\Big(\frac{t-t_0}{\tau} - \frac{\iu\omega_0\tau}{2}\Big)\Big]\Big\}.
+\end{split}
+  \label{eq:th-laser-A}
+\end{equation}
+The pulse has a nonzero area, $F(\infty) = \sqrt\pi\,\tau\,
+e^{-\omega_0^2\tau^2/4}\cos(\omega_0t_0)$, so a constant vector potential
+remains after the pulse. It is negligible for $\omega_0\tau\gtrsim6$ but
+not for short pulses. Chapter~\ref{ch:perturbations} compares
+Eq.~\eqref{eq:th-laser-A} with the expression in the code.
+
+%%====================================================================
+\section{Linear response and optical constants}
+\label{sec:th-response}
+%%====================================================================
+
+\paragraph{Response functions.} The macroscopic current is the time
+derivative of the polarization, $J_\alpha = d\mathcal P_\alpha/dt$. In
+linear response, for a field polarized along $\beta$,
+\begin{equation}
+  \sigma_{\alpha\beta}(\omega) = \frac{\Delta J_\alpha(\omega)}{E_\beta(\omega)},
+  \qquad
+  \chi_{\alpha\beta}(\omega) = \frac{\Delta\mathcal P_\alpha(\omega)}{E_\beta(\omega)},
+  \qquad
+  \sigma_{\alpha\beta}(\omega) = \iu\omega\,\chi_{\alpha\beta}(\omega),
+  \label{eq:th-sigma-chi}
+\end{equation}
+and one simulation gives one column of each tensor. For a finite system
+the dipole moment $\boldsymbol\mu$ replaces $\Vcell\boldsymbol{\mathcal P}$
+and the polarizability $\alpha_{\alpha\beta} = \Delta\mu_\alpha/E_\beta$
+replaces $\Vcell\chi_{\alpha\beta}$.
+
+\paragraph{Removing the field spectrum.} Dividing by $E_\beta(\omega)$
+of Table~\ref{tab:th-profiles} gives, for the three kicks,
+\begin{align}
+  \text{impulse } \Evec \text{ or step } \Avec: &\quad
+  \sigma_{\alpha\beta}(\omega) = \sqrt{2\pi}\,\frac{\Delta J_\alpha(\omega)}{E_{0,\beta}},
+  \label{eq:th-sigma-step}\\
+  \text{impulse } \Avec: &\quad
+  \sigma_{\alpha\beta}(\omega) = \sqrt{2\pi}\,\frac{\iu c}{\omega}\,\frac{\Delta J_\alpha(\omega)}{\mathcal A_{0,\beta}},
+  \qquad
+  \chi_{\alpha\beta}(\omega) = \sqrt{2\pi}\,\frac{c}{\omega^2}\,\frac{\Delta J_\alpha(\omega)}{\mathcal A_{0,\beta}} .
+  \label{eq:th-sigma-impulseA}
+\end{align}
+The factor $\sqrt{2\pi}$ is the inverse of the transform of $\delta(t)$;
+it cancels when $E(t)$ is transformed numerically with the same routine
+as $\Delta J(t)$. In Eq.~\eqref{eq:th-sigma-impulseA} one factor
+$\omega^{-1}$ removes the spectrum of the $\delta'$ field and the other
+converts current to polarization; neither is a consequence of the gauge.
+
+\paragraph{Optical constants.} With
+$\varepsilon_{\alpha\beta} = \delta_{\alpha\beta} + 4\pi\chi_{\alpha\beta}$,
+\begin{equation}
+  \varepsilon(\omega) = 1 - \frac{4\pi\iu}{\omega}\,\sigma(\omega),
+  \qquad
+  \tilde n = \sqrt{\varepsilon} = n - \iu\kappa_{\mathrm{ext}},
+  \qquad
+  R = \Big|\frac{\tilde n - 1}{\tilde n + 1}\Big|^2,
+  \qquad
+  \alpha_{\mathrm{abs}} = \frac{2\omega\kappa_{\mathrm{ext}}}{c} = \frac{4\pi\,\mathrm{Re}\,\sigma}{n\,c},
+  \label{eq:th-optical-constants}
+\end{equation}
+for a diagonal component, with $n$ the refractive index, $\kappa_{\mathrm{ext}}$
+the extinction coefficient, $R$ the normal-incidence reflectivity, and
+$\alpha_{\mathrm{abs}}$ the absorption coefficient. The sign convention
+$\tilde n = n - \iu\kappa_{\mathrm{ext}}$ follows from the transform
+$e^{-\iu\omega t}$ of Section~\ref{sec:th-fourier}. Absorption requires
+only $\mathrm{Re}\,\sigma$; $\varepsilon_1 = 1 + 4\pi\,\mathrm{Im}\,\sigma/\omega$
+requires $\mathrm{Im}\,\sigma$ and thus the instantaneous current of
+Eq.~\eqref{eq:th-Jinst}.
+
+\paragraph{Total field.} In a periodic calculation the Hartree potential
+contains no $\mathbf G = 0$ component, so the macroscopic field is the
+applied field and $\sigma$ is the response to the total macroscopic field
+(the transverse, or proper, response). For a finite system in a large
+cell the same calculation gives the response of an isolated molecule to
+the external field.
+
+\subsection{Fourier convention}
+\label{sec:th-fourier}
+
+We use the symmetric transform, as in the manuscript,
+\begin{equation}
+  f(\omega) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}f(t)\,e^{-\iu\omega t}\,dt,
+  \qquad
+  f(t) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}f(\omega)\,e^{\iu\omega t}\,d\omega .
+  \label{eq:th-fourier}
+\end{equation}
+The functions $e^{\iu\omega t}/\sqrt{2\pi}$ are orthonormal,
+$\frac{1}{2\pi}\int e^{-\iu\omega t}e^{\iu\omega' t}\,dt = \delta(\omega-\omega')$,
+so Eq.~\eqref{eq:th-fourier} is a unitary change of basis between the
+time and frequency representations, and Parseval's theorem reads
+$\int|f(t)|^2dt = \int|f(\omega)|^2d\omega$. In the language of a Gaussian
+basis, it is a rotation between two orthonormal sets, not a transformation
+that also rescales the basis.
+
+The rules used in this manual are
+\begin{equation}
+  \mathcal F[\dot f] = \iu\omega f(\omega),
+  \qquad
+  \mathcal F[\delta] = \frac{1}{\sqrt{2\pi}},
+  \qquad
+  \mathcal F[f*g] = \sqrt{2\pi}\,f(\omega)\,g(\omega),
+  \label{eq:th-fourier-rules}
+\end{equation}
+with $(f*g)(t) = \int f(t')g(t-t')\,dt'$. Response functions are defined as
+ratios of transforms, Eq.~\eqref{eq:th-sigma-chi}, and do not depend on the
+prefactor. The prefactor appears only where the transform of a specific
+pulse is written out (Table~\ref{tab:th-profiles}). Note also that, by the
+convolution rule, the ratio $\sigma(\omega) = \Delta J(\omega)/E(\omega)$
+equals $\sqrt{2\pi}$ times the symmetric transform of the time-domain
+response kernel $\sigma(t-t')$ in $\Delta J(t) = \int\sigma(t-t')E(t')\,dt'$.
+The code performs no Fourier transform. Chapter~\ref{ch:postprocessing}
+gives the discrete form and the damping used in practice.
+
+%%====================================================================
+\section{Relation to \texttt{docs/rmg\_tddft\_theory.tex}}
+\label{sec:th-supersedes}
+%%====================================================================
+
+This manual supersedes the earlier document \file{docs/rmg_tddft_theory.tex}
+(branch \texttt{explore}). Table~\ref{tab:th-old-map} shows where its
+content now lives. Several of its statements were written for an older
+version of the code or are incorrect; Table~\ref{tab:th-old-errata}
+lists them.
+
+\begin{table}[h]
+\centering
+\caption{Where the content of \file{docs/rmg_tddft_theory.tex} is now
+covered.}
+\label{tab:th-old-map}
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Old section & New location \\
+\midrule
+2 Theoretical foundations & Sections~\ref{sec:th-density-matrix}--\ref{sec:th-current} \\
+3 Pseudopotentials, current operator & Section~\ref{sec:th-current}, Chapter~\ref{ch:current}, Appendix~\ref{app:pseudo} \\
+4 Propagation algorithm & Section~\ref{sec:th-propagator}, Chapter~\ref{ch:propagation} \\
+5 RMG implementation, buffers & Chapters~\ref{ch:conventions} and~\ref{ch:flow} \\
+6 Finite versus periodic & Chapter~\ref{ch:perturbations} \\
+7 Known gaps & Chapter~\ref{ch:issues} \\
+8 Future directions & Chapter~\ref{ch:roadmap} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{longtable}{@{}L{5.6cm}L{10.1cm}@{}}
+\caption{Statements of \file{docs/rmg_tddft_theory.tex} that are incorrect
+or outdated at \upstreamcommit.}
+\label{tab:th-old-errata}\\
+\toprule
+Old statement & Correction \\
+\midrule
+\endfirsthead
+\toprule
+Old statement & Correction \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$V_{\mathrm{ext}} = -e\Evec\cdot\br = -(E_xx + E_yy + E_zz)$ (Eq.~7) &
+The electron potential energy is $q_e\Phi = -q_e\Evec\cdot\br = +\Evec\cdot\br$
+in atomic units; the code adds $+\Evec\cdot\br$ (\loc{init_efield.cpp}{75}). \\
+\texttt{init\_efield} applies ``a sawtooth correction for periodic images'' &
+No correction is applied. The potential is linear in the cell coordinate
+and jumps at the cell boundary, i.e.\ it is a sawtooth. \\
+$H = \HKS + \Avec\cdot\phat + A^2/2$ (Eq.~11) &
+In atomic units $H = \HKS + c^{-1}\Avec\cdot\phat + A^2/(2c^2)$; the factor
+$1/c$ is missing. \\
+$\bm J_{\mathrm{dia}} = -\rho\Avec$ and the paramagnetic current without
+factor $\tfrac12$ (Eqs.~13--14) &
+$\bm j_{\mathrm{dia}} = -q_e^2\rho\Avec/(m_ec)$ and
+$\bm j_{\mathrm{para}} = (q_e\hbar/2m_e\iu)(\psi^*\nabla\psi - \psi\nabla\psi^*)$. \\
+$E_0 = A_0\omega$ (GAP-8) &
+$\Evec = -c^{-1}d\Avec/dt$; for a harmonic field $E_0 = \omega A_0/c$.
+For the impulses actually used, see Eq.~\eqref{eq:th-A0} and \ki{09}. \\
+GAP-1: \texttt{VECTOR\_POT} implements the delta kick only; the
+$\Avec(t)$ update is commented out &
+Outdated. A Gaussian laser pulse is implemented through
+\key{tddft_laser_pulse} (\loc{rmg_tddft.cpp}{1075--1096}); it has the
+problems listed in \ki{07}, \ki{10}, and \ki{11}. \\
+SCF convergence threshold $10^{-7}$ &
+$10^{-8}$ on the largest element of the change of $\Hmat$
+(\loc{rmg_tddft.cpp}{1106}). \\
+\texttt{CurrentNlpp} computes only the upper triangle &
+It computes, for each block row, the full row of
+$X_{ab} = \langle\hat O u_a|u_b\rangle$ and adds both $\iu X$ and its
+conjugate transpose (Chapter~\ref{ch:current}). \\
+File \file{RmgTddft.cpp}; \file{VecPmatrix.cpp} lines 215--217 &
+Now \file{rmg_tddft.cpp}; the $\bk$ term is at \loc{VecPmatrix.cpp}{147--149}. \\
+\end{longtable}
+
+The remaining gaps of the old document are still open and are tracked
+as follows: the missing diamagnetic current (GAP-2) as \ki{17}; the
+dropped $A^2$ term (GAP-3) as part of \ki{10}; the noncollinear
+\texttt{vector potential} path (GAP-4) in Chapter~\ref{ch:roadmap}; the
+reuse of \var{Hmatrix_m1_cpu} (GAP-5) and the incremental accumulation
+of \var{Hmatrix_cpu} (GAP-6) in Chapter~\ref{ch:propagation}; the missing
+check of mode against boundary conditions (GAP-7) in
+Chapter~\ref{ch:perturbations}; and the double meaning of
+\key{electric_field_tddft} (GAP-8) as \ki{09}.

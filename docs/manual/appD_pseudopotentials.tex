@@ -1,0 +1,199 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Pseudopotentials}
+\label{app:pseudo}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This appendix collects the pseudopotential background needed for the
+current operator (Chapter~\ref{ch:current}), the velocity-gauge
+perturbation (Section~\ref{sec:pert-vp}), and the forces
+(Chapter~\ref{ch:ehrenfest}). It replaces Sec.~3 of
+\file{docs/rmg_tddft_theory.tex}.
+
+%%====================================================================
+\section{Separable form}
+\label{sec:pp-separable}
+%%====================================================================
+
+A norm-conserving pseudopotential replaces the nucleus and the core
+electrons by a local potential $V_{\mathrm{loc}}(r)$ and a nonlocal operator
+that acts differently on each angular momentum. The idea is the same as
+that of an effective core potential (ECP) in a Gaussian-basis code; the
+difference is the fitting target. A norm-conserving pseudopotential
+reproduces the all-electron valence orbital outside a core radius $r_c$
+and its norm inside $r_c$, which guarantees the correct scattering
+properties to first order in energy~\cite{Hamann1979}.
+
+In the separable (Kleinman--Bylander~\cite{Kleinman1982}) form the nonlocal part is
+\begin{equation}
+  \VNL = \sum_I\sum_{ij}|\beta_{Ii}\rangle D_{I,ij}\langle\beta_{Ij}|,
+  \qquad \beta_{Ii}(\br) = \beta_{s,n_i l_i}(|\br-\mathbf R_I|)\,Y_{l_im_i}(\widehat{\br-\mathbf R_I}),
+  \label{eq:app-pp-sep}
+\end{equation}
+where $s$ is the species of atom $I$, the index $i$ runs over the
+projectors of that species, and $D_{I,ij}$ is diagonal in $(l,m)$. RMG reads
+the radial projectors and $D_{ij}$ from the pseudopotential file, which
+allows several projectors per channel (as in ONCV pseudopotentials) and
+reduces to the original Kleinman--Bylander form for one projector per
+channel. Matrix elements need only the projections
+\begin{equation}
+  \sigma_{Ii,b} = \langle\beta_{Ii}|u_b\rangle,
+  \qquad
+  \langle u_a|\VNL|u_b\rangle = \sum_I\sum_{ij}\sigma^*_{Ii,a}D_{I,ij}\sigma_{Ij,b},
+  \label{eq:app-pp-sint}
+\end{equation}
+which the code stores as \var{newsint_local} and applies in \func{AppNls}.
+The Gaussian-basis analogue is the evaluation of ECP integrals
+$\langle\chi_\mu|\hat V_{\mathrm{ECP}}|\chi_\nu\rangle$; here the projections
+are grid quadratures, and their cost is
+$\mathcal O(N_{\mathrm{states}}N_{\mathrm{proj}}N_{\mathrm{loc}})$ with
+$N_{\mathrm{loc}}$ the number of grid points of one projector.
+
+\paragraph{Ultrasoft pseudopotentials.} RMG supports ultrasoft
+pseudopotentials for ground-state calculations, but the TDDFT driver stops
+unless all pseudopotentials are norm-conserving
+(\loc{rmg_tddft.cpp}{305--308}; \loc{GetNewRho_rmgtddft.cpp}{58--60}).
+With ultrasoft pseudopotentials the overlap operator
+$\hat S = 1 + \sum|\beta\rangle q\langle\beta|$ would enter the equation of
+motion as $\iu\Smat\dot{\Pmat} = \Hmat\Pmat - \Pmat\Hmat$ in a nonorthogonal
+representation, the same structure as the Liouville equation in an AO
+basis, and the density and current would acquire augmentation terms.
+
+%%====================================================================
+\section{Projectors on the grid}
+\label{sec:pp-storage}
+%%====================================================================
+
+\paragraph{Delocalized and localized projectors.} Two storage modes
+exist. In the delocalized mode (\func{GetDelocalizedWeight},
+\file{RMG/Common/GetDelocalizedWeight.cpp}) each projector is stored on the
+full coarse grid of the process, \var{nl_weight}$[\text{ion}\times
+\text{stride}\times\text{pbasis} + ip\times\text{pbasis}]$, and is built by an
+inverse FFT of its Fourier transform at $\mathbf G + \bk$
+(\var{forward_beta}) multiplied by the structure phase of the atom
+(lines 81--94). In the localized mode (\func{GetLocalizedWeight}) each
+projector lives on a small box around its atom. The delocalized mode
+costs more memory and avoids the overlap logic of the boxes.
+
+\paragraph{Coordinate-weighted projectors.} For the current operator the
+functions $d_\alpha\beta_{Ii}$, with $\mathbf d = \br - \mathbf R_I$, are needed
+(Eq.~\eqref{eq:th-nl-commutator}). They are built in the same way from
+\var{forward_beta_r}$[\alpha]$ and stored at offset
+$(\alpha+1)\times$\var{nl_weight_size} (lines 113--146). The memory for
+\var{nl_weight} is therefore four times the projector memory whenever
+\var{stress_factor} $= 4$ (\loc{Kpoint.cpp}{114}), which includes
+\texttt{TDDFT CVE}; the functions themselves are computed only for
+\texttt{TDDFT}, \key{LOPTICS}, and stress calculations (\ki{15}).
+
+%%====================================================================
+\section{Bloch phase}
+\label{sec:pp-bloch}
+%%====================================================================
+
+The code works with the periodic parts $u_{b\bk}$ of the Bloch orbitals,
+so every operator appears in the form
+$\hat O_\bk = e^{-\iu\bk\cdot\br}\hat Oe^{\iu\bk\cdot\br}$. For the kinetic
+energy this gives $\tfrac12(-\iu\nabla + \bk)^2$. For the nonlocal part,
+\begin{equation}
+  \hat V_{\mathrm{NL},\bk} = \sum_I\sum_{ij}|\beta_{Ii,\bk}\rangle D_{I,ij}\langle\beta_{Ij,\bk}|,
+  \qquad
+  \beta_{Ii,\bk}(\br) = \sum_{\mathbf L}e^{-\iu\bk\cdot(\br - \mathbf R_I - \mathbf L)}\,\beta_{Ii}(\br - \mathbf R_I - \mathbf L),
+  \label{eq:app-pp-bloch}
+\end{equation}
+where $\mathbf L$ runs over lattice vectors. The constant phase
+$e^{-\iu\bk\cdot(\mathbf R_I + \mathbf L)}$ cancels in $|\beta\rangle\langle\beta|$
+up to the lattice sum, so $\beta_{Ii,\bk}$ is periodic. In reciprocal
+space $\beta_{Ii,\bk}$ is the transform of $\beta_{Ii}$ evaluated at
+$\mathbf G + \bk$, which is how \var{forward_beta} is tabulated for each
+$\bk$ point. At $\Gamma$ the projectors are real (\var{ct.is_gamma}).
+
+%%====================================================================
+\section{Phased projectors in the velocity gauge}
+\label{sec:pp-phased}
+%%====================================================================
+
+In the velocity gauge the nonlocal operator acquires the phase of
+Eq.~\eqref{eq:th-VNL-phase}. In atomic units ($q_e = -1$) and in the
+representation of the periodic parts,
+\begin{equation}
+  \hat V^{V}_{\mathrm{NL},\bk}(t)
+  = e^{-\iu(\bk + \Avec/c)\cdot\br}\,\hat V_{\mathrm{NL}}\,e^{\iu(\bk + \Avec/c)\cdot\br}
+  = \hat V_{\mathrm{NL},\bk + \Avec(t)/c},
+  \label{eq:app-pp-shift}
+\end{equation}
+and the kinetic energy is $\tfrac12(-\iu\nabla + \bk + \Avec/c)^2$. The
+whole velocity-gauge Hamiltonian at $\bk$ is therefore the field-free
+Hamiltonian at the shifted wave vector $\bk + \Avec(t)/c$, with the
+local potentials unchanged. This gives three levels of implementation:
+\begin{enumerate}
+  \item \emph{Exact.} Rebuild the projectors at $\bk + \Avec(t)/c$, i.e.\
+        evaluate \var{forward_beta} at $\mathbf G + \bk + \Avec/c$, and
+        recompute $\sigma_{Ii,b}$ and the nonlocal matrix whenever $\Avec$
+        changes. The cost is that of one \func{GetDelocalizedWeight} call
+        and one \func{AppNls} per step; for a kick it is needed only in the
+        first step.
+  \item \emph{First order.} Add $c^{-1}\Avec\cdot\mathbf M$ with the full
+        velocity matrix $\mathbf M = \mathbf M^{\mathrm{kin}} +
+        \mathbf M^{\mathrm{NL}}$ of Chapter~\ref{ch:current}, since
+        $\partial_{k_\alpha}\hat V_{\mathrm{NL},\bk} = -\iu[\hat r_\alpha,\hat V_{\mathrm{NL},\bk}]$.
+        This needs no new code beyond moving the construction of the
+        perturbation after \func{CurrentNlpp} (\ki{10}).
+  \item \emph{Second order.} Add $\tfrac{1}{2c^2}A_\alpha A_\beta\,
+        \partial_{k_\alpha}\partial_{k_\beta}\hat V_{\mathrm{NL},\bk}$, with
+        $\partial_{k_\alpha}\partial_{k_\beta}\hat V_{\mathrm{NL},\bk} =
+        -[\hat r_\alpha,[\hat r_\beta,\hat V_{\mathrm{NL},\bk}]]$, which needs the
+        projectors weighted by $d_\alpha d_\beta$. Together with the
+        diamagnetic term $A^2/2c^2$ it gives the instantaneous current and
+        the nonlocal correction to the conductivity sum rule
+        (Table~\ref{tab:ver-proposed}).
+\end{enumerate}
+The code currently implements none of these for the perturbation; the
+written current uses $\mathbf M$ at $\Avec = 0$ (\ki{17}).
+
+\paragraph{Gaussian-basis analogy.} The phase of
+Eq.~\eqref{eq:app-pp-shift} plays the role of the field-dependent phase of
+London orbitals (GIAOs) in magnetic-property calculations. With GIAOs and
+ECPs the ECP integrals must be evaluated with the phased functions;
+otherwise the result depends on the gauge origin. Here, omitting the phase
+makes the velocity-gauge response differ from the length-gauge response
+(\ki{10}).
+
+%%====================================================================
+\section{Forces}
+\label{sec:pp-forces}
+%%====================================================================
+
+The nonlocal energy is $E_{\mathrm{NL}} = \sum_{ab}P_{ba}\langle
+u_a|\VNL|u_b\rangle$, summed over $\bk$ with weights. Its derivative with
+respect to $\mathbf R_I$ at fixed orbitals (Hellmann--Feynman) acts on the
+projectors of atom $I$,
+\begin{equation}
+  \mathbf F^{\mathrm{NL}}_I
+  = -\sum_{ab}P_{ba}\sum_{ij}\Big(\langle u_a|\nabla_{\mathbf R_I}\beta_{Ii}\rangle D_{I,ij}\sigma_{Ij,b}
+  + \sigma^*_{Ii,a}D_{I,ij}\langle\nabla_{\mathbf R_I}\beta_{Ij}|u_b\rangle\Big).
+  \label{eq:app-pp-force}
+\end{equation}
+The derivative acts on $\beta$, not on the orbitals; the orbitals do not
+depend on $\mathbf R_I$ explicitly, and in RMG the grid does not move with
+the atoms, so there is no Pulay term. In Ehrenfest dynamics $P$ is the
+time-averaged density matrix $\bar\Pmat$ and the projections are rotated
+accordingly (\func{rmg::rotate_sint}, Section~\ref{sec:eh-forces}).
+
+%%====================================================================
+\section{Corrections to the old theory document}
+\label{sec:pp-old}
+%%====================================================================
+
+\begin{itemize}
+  \item ``RMG uses NCPP only'' (old Sec.~3, \texttt{sec:pp:ncpp}): RMG supports ultrasoft
+        pseudopotentials in ground-state calculations; only the TDDFT
+        driver is restricted to norm-conserving ones.
+  \item Kleinman--Bylander form with one projector and one coefficient per
+        $(l,m)$ (old \texttt{eq:KB}--\texttt{eq:KB\_coeff}): RMG uses the general form
+        Eq.~\eqref{eq:app-pp-sep} with a matrix $D_{ij}$.
+  \item Nonlocal force with $\partial\varphi_i/\partial R_{I\alpha}$ (old
+        \texttt{eq:nlpp\_force}): the derivative acts on the projectors,
+        Eq.~\eqref{eq:app-pp-force}.
+  \item The old description of the current matrix
+        (\texttt{eq:nlpp\_mel}--\texttt{eq:nlpp\_gemm}) is superseded by Section~\ref{sec:cur-nonlocal},
+        which also corrects the order of the factors and the storage.
+\end{itemize}

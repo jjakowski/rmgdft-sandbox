@@ -1,0 +1,245 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{From time series to spectra}
+\label{ch:postprocessing}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter gives the procedure that turns the files of
+Chapter~\ref{ch:output} into normalized response functions. It combines
+the theory of Section~\ref{sec:th-response} with the effective
+perturbation strengths of Section~\ref{sec:pert-normalization} and the
+output conventions of Chapter~\ref{ch:output}. Every factor that the code
+does not apply is listed explicitly. Existing postprocessing scripts are
+not reviewed here; the procedure below is the reference against which
+they can be checked.
+
+%%====================================================================
+\section{Current route: \texttt{vector potential} kick}
+\label{sec:pp-current}
+%%====================================================================
+
+The steps below apply to a run with a velocity-gauge kick along $\beta$
+with coefficient $\kappa_\beta$ and time step $\Delta t$. All quantities
+are in atomic units.
+
+\begin{enumerate}
+  \item \textbf{Read and align.} Read every spin file. Assign to row $n$ the
+        time $t_n + \Delta t$ (\ki{20}) and prepend the point $t = 0$ with
+        the header value $\mathbf R^\sigma_0$. The impulse in $\Avec$
+        translates the electrons but does not change their kinetic momentum
+        at $t = 0^+$, so the kinetic current is continuous at $t = 0$; a jump
+        of the nonlocal part at $t = 0$ belongs to the instantaneous current
+        of step 6.
+  \item \textbf{Subtract the ground state and sum the spins.}
+        $\Delta R_\alpha(t) = \sum_\sigma\big[R^\sigma_\alpha(t) - R^\sigma_{0,\alpha}\big]$.
+        This removes the offset of Section~\ref{sec:cur-ground}.
+  \item \textbf{Convert to current density.}
+        $\Delta J_\alpha(t) = q_e\,\Delta R_\alpha(t)/\Vcell = -\Delta R_\alpha(t)/\Vcell$.
+  \item \textbf{Damp.} Multiply by a window, e.g.\ $e^{-t/\tau_d}$, which
+        broadens every line to a Lorentzian of half width $1/\tau_d$, or
+        $e^{-t^2/2\tau_d^2}$ for a Gaussian line shape. The window must go to
+        zero before the end of the trace.
+  \item \textbf{Fourier transform} with the convention of
+        Eq.~\eqref{eq:th-fourier},
+        \begin{equation}
+          \Delta J_\alpha(\omega) = \frac{\Delta t}{\sqrt{2\pi}}\sum_{n}c_n\,\Delta J_\alpha(t_n)\,e^{-\iu\omega t_n},
+          \qquad c_0 = \tfrac12,\; c_{n>0} = 1 .
+          \label{eq:pp-dft}
+        \end{equation}
+        This is the trapezoidal approximation of the continuous transform;
+        see the note on discrete transforms below.
+  \item \textbf{Add the instantaneous current} (needed only for
+        $\mathrm{Im}\,\sigma$, Section~\ref{sec:pp-instantaneous}):
+        $\Delta J^{\mathrm{tot}}_\alpha(\omega) = \Delta J_\alpha(\omega) + C_{\alpha\beta}$.
+  \item \textbf{Divide by the field.} With
+        $E_\beta(\omega) = -\iu\omega\kappa_\beta\Delta t/(2\sqrt{2\pi})$
+        (Eq.~\eqref{eq:pert-vp-strength}),
+        \begin{equation}
+          \sigma_{\alpha\beta}(\omega) = \frac{\Delta J^{\mathrm{tot}}_\alpha(\omega)}{E_\beta(\omega)}
+          = \frac{2\sqrt{2\pi}\,\iu\,\Delta J^{\mathrm{tot}}_\alpha(\omega)}{\omega\,\kappa_\beta\,\Delta t} .
+          \label{eq:pp-sigma}
+        \end{equation}
+  \item \textbf{Derived quantities.} $\chi = \sigma/(\iu\omega)$,
+        $\varepsilon = 1 - 4\pi\iu\sigma/\omega$, and $\tilde n$, $R$,
+        $\alpha_{\mathrm{abs}}$ from Eq.~\eqref{eq:th-optical-constants}.
+\end{enumerate}
+
+\paragraph{Discrete transforms.} The prefactor $1/\sqrt{2\pi}$ of
+Eq.~\eqref{eq:pp-dft} appears in both $\Delta J(\omega)$ and $E(\omega)$
+and cancels in $\sigma$: with the plain sum
+$\hat S_\alpha(\omega) = \Delta t\sum_nc_n\Delta J_\alpha(t_n)e^{-\iu\omega t_n}$,
+$\sigma_{\alpha\beta} = 2\iu\,\hat S^{\mathrm{tot}}_\alpha/(\omega\kappa_\beta\Delta t)$,
+where $\hat S^{\mathrm{tot}}_\alpha(\omega) = \hat S_\alpha(\omega) - \hat S_\alpha(0)$ for an
+insulator (Eq.~\eqref{eq:pp-C}).
+The prefactor matters only for $\Delta J(\omega)$ itself, for $C$ of
+Eq.~\eqref{eq:pp-C}, and when an analytic $E(\omega)$ is combined with a
+numerical $\Delta J(\omega)$. FFT libraries do not compute
+Eq.~\eqref{eq:pp-dft} directly. NumPy's forward transform with the default
+normalization returns $\sum_nf_ne^{-2\pi\iu kn/N}$ at
+$\omega_k = 2\pi k/(N\Delta t)$, with the same sign of the exponent; multiply
+it by $\Delta t/\sqrt{2\pi}$ (and apply $c_0 = \tfrac12$ before the
+transform). The option \texttt{norm="ortho"} gives the unitary discrete
+transform $N^{-1/2}\sum_nf_ne^{-2\pi\iu kn/N}$, which is orthonormal on the
+sampled grid but dimensionless and dependent on $N$; it is not an
+approximation of $f(\omega)$. For a smooth pulse, the safest procedure is
+to transform $E(t)$ with the same routine and window as $\Delta J(t)$; for
+a kick, use the analytic $E(\omega)$ with the same prefactor.
+
+\begin{agentnote}
+The factor $\Delta t/2$ in step 7 combines the identification
+$A/c = \kappa$ with the half weight of \ki{07}. If \ki{07} is fixed by
+adding the kick to both endpoints, the factor becomes $\Delta t$. If
+the hBN or CrI$_3$ currents of the manuscript are renormalized, \ki{16}
+must also be undone, by applying the inverse of
+$(\mathbf B\mathbf A)^{\mathsf T}$ to the written vector.
+\end{agentnote}
+
+\subsection{The instantaneous current}
+\label{sec:pp-instantaneous}
+
+The code measures the current with the field-free operator (\ki{17}), so
+the term of Eq.~\eqref{eq:th-Jinst}, which follows $\Avec(t) = \mathcal
+A_0\delta(t)$, is missing. In the frequency domain it is a real constant
+$C_{\alpha\beta}$, which adds $C/E(\omega) \propto \iu/\omega$ to $\sigma$,
+i.e.\ it changes $\mathrm{Im}\,\sigma$ and $\varepsilon_1$ but not the
+absorption. Two ways to obtain it:
+\begin{itemize}
+  \item \emph{Insulators.} The field $\propto\delta'(t)$ has zero area,
+        $E(\omega = 0) = 0$, and an insulator has no Drude weight, so the
+        total current must integrate to zero: $\Delta J^{\mathrm{tot}}(\omega
+        \to 0) = 0$. Hence
+        \begin{equation}
+          C_{\alpha\beta} = -\Delta J_\alpha(\omega = 0) = -\frac{1}{\sqrt{2\pi}}\int_0^\infty\Delta J_\alpha(t)\,dt,
+          \label{eq:pp-C}
+        \end{equation}
+        computed from the damped trace. This includes the nonlocal part of
+        the instantaneous current automatically.
+  \item \emph{Kinetic estimate.} The diamagnetic part alone is
+        \begin{equation*}
+          C^{\mathrm{dia}}_{\alpha\beta} = -\delta_{\alpha\beta}\,\frac{N_e\,\mathcal A_{0,\beta}}{\sqrt{2\pi}\,c\Vcell}
+          = -\delta_{\alpha\beta}\,\frac{N_e\kappa_\beta\Delta t}{2\sqrt{2\pi}\,\Vcell},
+        \end{equation*}
+        with $N_e$ the number of valence electrons in the cell including
+        frozen states.
+        The nonlocal part, which involves
+        $[\hat r_\beta,[\VNL,\hat r_\alpha]]$, is not available from the
+        code; the estimate is therefore approximate, and for metals it is
+        the only option.
+\end{itemize}
+
+\paragraph{Limits.} The frequency resolution is $2\pi/T$ for a trace of
+length $T$ before damping, and the highest frequency is $\pi/\Delta t$.
+Equation~\eqref{eq:pp-sigma} is singular at $\omega\to0$; for insulators
+the singularity cancels once $C$ is included.
+
+%%====================================================================
+\section{Dipole route: \texttt{electric field} kick}
+\label{sec:pp-dipole}
+%%====================================================================
+
+For a finite system with the length-gauge kick along $\beta$:
+\begin{enumerate}
+  \item Read the dipole file(s), shift the times by $\Delta t$ (\ki{20}),
+        and form $\Delta\mu_\alpha(t) = \mu_\alpha(t) - \mu_\alpha(0^-)$ with
+        the header value. In a spin-polarized run, sum $\Delta\mu$ over the
+        two spin files (\ki{22}). Do not use runs with
+        \key{dipole_correction} (\ki{21}).
+  \item Damp and transform as in Eqs.~\eqref{eq:pp-dft}.
+  \item Divide by the spectrum $E_\beta(\omega) = E_{0,\beta}/(2\sqrt{2\pi})$
+        of the effective impulse $E_{0,\beta}/2$
+        (Eq.~\eqref{eq:pert-efield-strength}):
+        \begin{equation}
+          \alpha_{\alpha\beta}(\omega) = \frac{\Delta\mu_\alpha(\omega)}{E_\beta(\omega)}
+          = \frac{2\sqrt{2\pi}\,\Delta\mu_\alpha(\omega)}{E_{0,\beta}} .
+          \label{eq:pp-alpha}
+        \end{equation}
+  \item The isotropic absorption cross section is
+        $\sigma_{\mathrm{abs}}(\omega) = -(4\pi\omega/c)\,\mathrm{Im}\,\bar\alpha(\omega)$
+        with $\bar\alpha = \tfrac13\mathrm{Tr}\,\alpha$, and the dipole strength
+        function is $S(\omega) = -(2\omega/\pi)\,\mathrm{Im}\,\bar\alpha(\omega)$.
+\end{enumerate}
+With the transform $e^{-\iu\omega t}$ of Eq.~\eqref{eq:th-fourier}, absorption
+corresponds to $\mathrm{Im}\,\alpha < 0$, $\mathrm{Im}\,\varepsilon < 0$, and
+$\mathrm{Re}\,\sigma > 0$: a kick along $+\hat x$ displaces the electrons
+along $-\hat x$, so the physical dipole returned by \func{get_dipole}
+starts as $\Delta\mu_x(t)\propto+\sin\omega_0t$, whose transform at
+$\omega_0$ is negative imaginary. Hence the minus signs above, which
+the literature using $e^{+\iu\omega t}$ does not have.
+
+%%====================================================================
+\section{Laser pulse}
+\label{sec:pp-laser}
+%%====================================================================
+
+For a laser pulse the field is not a known analytic function
+(\ki{11}). Take $a(t)$ from the log, form $A_\beta(t)/c = \kappa_\beta a(t)/2$
+at the start of each step (\ki{07}), and compute $E_\beta(t)$ by
+differentiation; then $\sigma(\omega) = \Delta J(\omega)/E(\omega)$ with both
+transforms taken with the same prefactor and over the same window. In the linear regime this gives
+the same $\sigma$ as the kick, but only within the bandwidth of the pulse.
+Beyond linear response, $\sigma$ is not defined; analyze $\Delta J(\omega)$
+directly, and note \ki{18} for even harmonics.
+
+%%====================================================================
+\section{Units}
+\label{sec:pp-units}
+%%====================================================================
+
+Atomic units are Gaussian-based, so the formulas of
+Section~\ref{sec:th-response} hold with all quantities in atomic units.
+Table~\ref{tab:pp-units} lists the conversions.
+
+\begin{table}[h]
+\centering
+\caption{Conversion of response quantities from atomic units.}
+\label{tab:pp-units}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Quantity & 1 atomic unit & SI or common unit \\
+\midrule
+Time & $\hbar/E_h$ & $24.1888$~as \\
+Frequency & $E_h/\hbar$ & $27.2114$~eV \\
+Current density & $e\,E_h/(\hbar a_0^2)$ & $2.3653\times10^{18}$~A/m$^2$ \\
+Conductivity & $e^2/(\hbar a_0)$ & $4.5998\times10^{6}$~S/m \\
+Absorption coefficient & $a_0^{-1}$ & $1.8897\times10^{8}$~cm$^{-1}$ \\
+Dipole moment & $e\,a_0$ & $2.5417$~D \\
+Polarizability & $a_0^3$ & $0.14818$~\AA$^3$ \\
+Cross section & $a_0^2$ & $0.28003$~\AA$^2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%====================================================================
+\section{Checks}
+\label{sec:pp-checks}
+%%====================================================================
+
+\begin{itemize}
+  \item \textbf{Linearity.} Repeat with $-\kappa$ or $2\kappa$. Half the
+        difference of the $\pm\kappa$ runs is the linear response free of
+        even orders, independent of \ki{18}.
+  \item \textbf{Static limit.} For an insulator, $\Delta J^{\mathrm{tot}}(\omega)$
+        must vanish at $\omega\to0$ once $C$ is added.
+  \item \textbf{Sum rule.} With a complete active space and local
+        potentials, $\int_0^\infty\mathrm{Re}\,\sigma(\omega)\,d\omega =
+        \pi N_e/(2\Vcell)$ and $\int_0^\infty S(\omega)\,d\omega = N_e$.
+        A truncated active space and nonlocal pseudopotentials reduce the
+        integral; its convergence with the number of unoccupied states is a
+        useful check.
+  \item \textbf{Kramers--Kronig.} $\mathrm{Re}$ and $\mathrm{Im}$ of $\sigma$
+        or $\varepsilon$ must be related by the Kramers--Kronig transform.
+        This fails if the time offset of \ki{20} or the instantaneous term
+        is not handled.
+  \item \textbf{Gauge consistency.} For a molecule in a large cell, the
+        absorption from the dipole route and from the current route must
+        agree. Differences beyond the discretization error indicate a
+        missing term in the velocity-gauge perturbation (\ki{10}).
+\end{itemize}
+
+\paragraph{Relation to the manuscript workflow.} The workflow described
+in Sec.~3 of the periodic RT-TDDFT manuscript removes a baseline, forms a
+cumulative sum of the current, and plots a magnitude spectrum in
+arbitrary units. It is adequate for peak positions and relative
+intensities but discards the phase. The procedure of
+Section~\ref{sec:pp-current} keeps the complex response and is required
+for $\varepsilon_1$, reflectivity, and absolute absorption.

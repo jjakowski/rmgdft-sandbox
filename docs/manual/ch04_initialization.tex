@@ -1,0 +1,244 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Initialization}
+\label{ch:init}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter describes how the constructor prepares the propagation:
+where the ground state comes from, how the active space is chosen, how
+$\Hmat(0)$ and $\Pmat(0)$ are set, and how a run is restarted. The order of
+the steps is given in Table~\ref{tab:ctor}; the perturbations applied at
+the end of the constructor are the subject of Chapter~\ref{ch:perturbations}.
+
+%%====================================================================
+\section{Ground-state input}
+\label{sec:init-ground}
+%%====================================================================
+
+\paragraph{Three ways to start.} The ground state is obtained in one of
+three ways, controlled by two input keys:
+\begin{itemize}
+  \item default: \file{Main.cpp} runs a self-consistent ground-state
+        calculation (\texttt{Relax<OrbitalType>(0,...)}) immediately before
+        constructing the TDDFT object (\loc{Main.cpp}{463--466});
+  \item \key{tddft_noscf} $=$ true: the ground-state calculation is
+        skipped, and the ground state is read from the files of an earlier
+        run;
+  \item \key{restart_tddft} $=$ true: the ground-state calculation is
+        skipped, the ground state is read as above, and the TDDFT state is
+        then overwritten from the TDDFT restart files
+        (Section~\ref{sec:init-restart}).
+\end{itemize}
+In all three cases the constructor reads the ground state with
+\func{ReadData} from \key{input_wave_function_file}: the Hartree potential,
+the density (stored as \var{rho_ground}), the exchange--correlation
+potential, and the orbitals (\loc{rmg_tddft.cpp}{341}). As noted in
+Section~\ref{sec:flow-ehrenfest}, the ground-state calculation writes
+\key{output_wave_function_file}, so the two keys must name the same file
+for the default path to use the state just computed.
+
+\begin{agentnote}
+The values \texttt{"Start TDDFT"} and \texttt{"Restart TDDFT"} of
+\key{start_mode} (\loc{InputOpts.cpp}{172--173}) do not control the
+delocalized-orbital driver. They change only the occupation filling in
+\func{Fill} and the header of the log file. Use \key{restart_tddft} and
+\key{tddft_noscf}.
+\end{agentnote}
+
+\paragraph{Requirements on the ground state.} The propagation starts from
+$\Hmat(0) = \mathrm{diag}(\varepsilon_a)$ (Section~\ref{sec:init-H}), which
+assumes that the stored orbitals are eigenstates of the stored
+potentials. If the ground state is not converged tightly, the first
+self-consistent update adds the residual
+$\langle u_a|\hat H[\rho_{\mathrm{gs}}]|u_b\rangle - \varepsilon_a\delta_{ab}$
+only partially, and the system starts with a small non-stationary
+perturbation that shows up as a background oscillation. Converge the
+ground state to a residual well below the amplitude of the response.
+
+%%====================================================================
+\section{Active space}
+\label{sec:init-active}
+%%====================================================================
+
+The Kohn--Sham states $0,\dots,N_{\mathrm{states}}-1$ are divided into
+three groups.
+\begin{itemize}
+  \item \emph{Frozen states}, $0,\dots,\Nstart-1$, with $\Nstart$ =
+        \key{tddft_start_state} (default 0). They contribute only through
+        $\rho_{\mathrm{gs}}$ and are never propagated.
+  \item \emph{Propagated states}, $\Nstart,\dots,\Nstart+\Nst-1$.
+  \item \emph{Discarded states}, the remaining highest states.
+\end{itemize}
+The number of propagated states is
+\begin{equation}
+  \Nst = \Big\lfloor\frac{N_{\mathrm{states}} - \Nstart}{n_{\mathrm{loc}}}\Big\rfloor\,n_{\mathrm{loc}},
+  \label{eq:init-numst}
+\end{equation}
+where $n_{\mathrm{loc}}$ is the size of \var{pct.local_comm}
+(\loc{rmg_tddft.cpp}{145--147}). In the block-cyclic layout
+\var{pct.local_comm} contains the MPI processes on the same node
+(\loc{InitHybridModel.cpp}{103}); in the tiled layout it is reset to the
+grid communicator (or the NCCL communicator) and the rounding is repeated
+(\loc{rmg_tddft.cpp}{148--165}). The constructor prints the three counts
+(\loc{rmg_tddft.cpp}{281--284}).
+
+\begin{agentnote}
+Because of the rounding, the number of propagated states depends on the
+number of MPI processes per node. Set \key{states_count_and_occupation}
+(or the number of unoccupied states) so that $N_{\mathrm{states}} - \Nstart$
+is a multiple of the number of processes per node, and check the line
+``Number of states discarded for TDDFT'' in the log. Convergence with the
+number of unoccupied states is a convergence parameter of the response
+(Section~\ref{sec:th-density-matrix}).
+\end{agentnote}
+
+\paragraph{Occupations.} The occupations $f_a$ are taken from
+\var{Kstates[a + start].occupation[0]} of each $\bk$ point: up to 2 in a
+spin-unpolarized run and up to 1 per channel in a spin-polarized run.
+Fractional occupations, for example from Fermi--Dirac smearing in a
+metal, are used as they are. The frozen states are assumed to be fully
+occupied where the full density matrix is needed for the forces
+(\loc{rmg_tddft.cpp}{1790--1792}).
+
+%%====================================================================
+\section{Initial Hamiltonian}
+\label{sec:init-H}
+%%====================================================================
+
+\paragraph{Fixed ions.} For \texttt{TDDFT} the initial Hamiltonian is the
+diagonal matrix of ground-state eigenvalues of the propagated states,
+\begin{equation}
+  H_{ab}(0) = \varepsilon_{a+\Nstart}\,\delta_{ab}
+  \label{eq:init-H0}
+\end{equation}
+(\loc{rmg_tddft.cpp}{401--409}), copied to $\Hmat_1$, $\Hmat_0$, and
+$\Hmat_{-1}$. During propagation \var{Hmatrix_cpu} accumulates
+$\langle u_a|\Delta V|u_b\rangle$, the matrix of the change of the local
+self-consistent potential since the previous self-consistent iteration
+(Chapter~\ref{ch:propagation}). Thus at any time
+\begin{equation}
+  \Hmat(t) = \mathrm{diag}(\varepsilon) + \big\langle u_a\big|\,V_{\mathrm H}[\rho(t)] + V_{\mathrm{xc}}[\rho(t)] + V_{\mathrm{dip}}[\rho(t)]
+             - V_{\mathrm H}[\rho_{\mathrm{gs}}] - V_{\mathrm{xc}}[\rho_{\mathrm{gs}}] - V_{\mathrm{dip}}[\rho_{\mathrm{gs}}]\,\big|u_b\big\rangle,
+  \label{eq:init-Ht}
+\end{equation}
+where $V_{\mathrm{dip}}$ is the dipole-correction potential when
+\key{dipole_correction} is set. The kinetic, local-ionic, and nonlocal
+terms enter only through $\varepsilon$, which is exact as long as the ions
+do not move. This incremental form is also why the starting potentials
+must be those of the ground state: \func{tddft_md} reloads them as
+\var{vh_old} and \var{vxc_old} from the ground-state file (step P2).
+
+\paragraph{Ehrenfest dynamics.} For \texttt{TDDFT CVE} the full matrix
+$\langle u_a|\hat H|u_b\rangle$ is built with \func{HSmatrix}
+(\loc{rmg_tddft.cpp}{362--397}), because the basis changes with the ions.
+The potentials passed to \func{HSmatrix} at this point have not yet been
+set in the constructor; the matrix is rebuilt correctly at the start of
+\func{tddft_md} (step P6), which also erases the kicks (\ki{04}).
+
+%%====================================================================
+\section{Initial density matrix}
+\label{sec:init-P}
+%%====================================================================
+
+The density matrix starts diagonal, $\Pmat(0) = \mathrm{diag}(f_a)$
+(\loc{rmg_tddft.cpp}{412--416}), set with \func{MatDiagSet} in both
+layouts. For \texttt{EH pair} the diagonal is modified before the
+propagation (Section~\ref{sec:pert-ehpair}). Since $\Pmat(0)$ and
+$\Hmat(0)$ are both diagonal in the same basis, they commute: without a
+perturbation the state is stationary, and the only source of dynamics is
+the kick or the modified occupations.
+
+%%====================================================================
+\section{Initial observables}
+\label{sec:init-observables}
+%%====================================================================
+
+Before the time loop the constructor writes the reference values that
+the time series must be compared with:
+\begin{itemize}
+  \item the dipole of the ground-state density, \loc{rmg_tddft.cpp}{296},
+        written to \file{*_dipole.dat} as ``dipole at groud state'';
+  \item in \texttt{vector potential} mode, the current of $\Pmat(0)$,
+        written to \file{*_current.dat} as ``current at groud state''
+        (Section~\ref{sec:cur-ground});
+  \item with \key{BerryPhase}, the Berry-phase polarization of $\Pmat(0)$;
+  \item the occupations near the valence-band maximum, at time 0, in
+        \file{TDDFT_OCC/}.
+\end{itemize}
+These values are computed before the kick has acted, i.e.\ at $t = 0^-$.
+
+%%====================================================================
+\section{Restart}
+\label{sec:init-restart}
+%%====================================================================
+
+\paragraph{Files.} The TDDFT restart data are written by
+\func{WriteData_rmgtddft} (\file{TDDFT/IO_TDDFT/WriteData_rmgtddft.cpp})
+to one file per spin channel, $\bk$ point, and grid process,
+\begin{center}
+  \file{<output_tddft_file>_spin<s>_kpt<k>_gridpe<p>},
+\end{center}
+with \key{output_tddft_file} defaulting to \file{Waves/wave_tddft.out}.
+Each file contains, in this order and in native binary format:
+$V_{\mathrm H}$, $V_{\mathrm{xc}}$ (own spin channel, or four components
+for noncollinear spin), the dipole-correction potential, $\Pmat$
+($2n_2$ doubles), $\Hmat$, $\Hmat_{-1}$, $\Hmat_0$ (each $n_2$ elements of
+\var{MatrixType}), and the step counter. The files are written every
+\var{ct.checkpoint} steps (step S10; default 500, key
+\key{write_data_period}) and by the destructor.
+
+\paragraph{Reading.} With \key{restart_tddft} the constructor reads the
+files named by \key{input_tddft_file} after the kick has been applied
+(\loc{rmg_tddft.cpp}{692--704}) and overwrites $\Pmat$, the three
+Hamiltonian matrices, the potentials, and \var{pre_steps}. The kick is
+thereby removed, which is the intended behavior. The time and the step
+counter continue from \var{pre_steps}.
+
+\begin{agentnote}
+A restart must use exactly the same parallel setup as the run that wrote
+the files: the same number of grid processes (the file name contains the
+grid rank and each file holds only the local part of the potentials),
+the same matrix layout and block size (the file holds the $n_2$ locally
+stored matrix elements), and the same template types (the layout of
+$\Pmat$ differs between real and complex \var{MatrixType},
+Section~\ref{sec:templates}). None of this is checked when reading. The
+density is not stored; it is rebuilt from $\Pmat$ in the first
+self-consistent iteration. Copy the time-series files before restarting
+(\ki{03}).
+\end{agentnote}
+
+%%====================================================================
+\section{Input keys used during initialization}
+\label{sec:init-keys}
+%%====================================================================
+
+\begin{longtable}{@{}L{4.4cm}L{2.6cm}L{8.7cm}@{}}
+\caption{Input keys read during initialization.}
+\label{tab:init-keys}\\
+\toprule
+Key & Default & Meaning \\
+\midrule
+\endfirsthead
+\toprule
+Key & Default & Meaning \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\key{calculation_mode} & --- & \texttt{"TDDFT"} or \texttt{"TDDFT CVE"} (Section~\ref{sec:entry}) \\
+\key{tddft_mode} & \texttt{electric field} & Perturbation (Table~\ref{tab:modes}) \\
+\key{tddft_start_state} & 0 & Number of frozen states $\Nstart$ \\
+\key{tddft_steps} & 2000 & Steps per \func{tddft_md} call; per ionic step for \texttt{TDDFT CVE} \\
+\key{tddft_time_step} & 0.2 & $\Delta t$ in atomic units; overwritten for \texttt{TDDFT CVE} \\
+\key{restart_tddft} & false & Read the TDDFT restart files \\
+\key{tddft_noscf} & false & Skip the ground-state calculation \\
+\key{input_wave_function_file} & \file{Waves/wave.out} & Ground state read by the constructor and by \func{tddft_md} \\
+\key{output_wave_function_file} & \file{Waves/wave.out} & Ground state written by the preceding calculation \\
+\key{input_tddft_file} & \file{Waves/wave_tddft.out} & TDDFT restart files read \\
+\key{output_tddft_file} & \file{Waves/wave_tddft.out} & TDDFT restart files written \\
+\key{write_data_period} & $-1\to500$ & Checkpoint interval in steps (\loc{CheckSetDefault.cpp}{215}) \\
+\key{tddft_energy} & false & Compute and write the energy terms \\
+\key{tddft_tiledMM} & false & Tiled instead of block-cyclic matrices (Chapter~\ref{ch:parallel}) \\
+\key{tddft_gpu} & true & Propagate on the GPU; forced false on CPU builds \\
+\key{tddft_floatprecision} & false & Single-precision orbitals for the density and Hamiltonian updates (GPU only) \\
+\key{tddft_predictor} & false & Used only by \func{MolecularDynamics}; no effect on the TDDFT driver \\
+\end{longtable}

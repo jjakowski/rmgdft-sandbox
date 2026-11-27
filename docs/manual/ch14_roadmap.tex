@@ -1,0 +1,123 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Roadmap}
+\label{ch:roadmap}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter proposes an order for the fixes of Chapter~\ref{ch:issues}
+and outlines the extensions planned for the Ehrenfest work. The order
+follows two rules: first make the tests able to detect errors, then fix
+what changes standard linear-response results.
+
+%%====================================================================
+\section{Phase 1: tests that detect errors}
+\label{sec:road-tests}
+%%====================================================================
+
+\begin{enumerate}
+  \item Fix \file{check_tddft.py} (epsilon self-comparison, exit status)
+        and the pass criterion (Section~\ref{sec:ver-regression}).
+  \item Add the layout-invariance test: the Si $2^3$ input with
+        \key{tddft_tiledMM} true and false compared with each other.
+        It fails at \upstreamcommit\ because of \ki{19}.
+  \item Add a kick-sign test ($\pm\kappa$) for a non-centrosymmetric
+        system on CPUs and on GPUs with tiled matrices. It fails at
+        \upstreamcommit\ because of \ki{18}.
+  \item Register a short version of the CO$_2$ Ehrenfest test with an
+        energy-conservation check.
+\end{enumerate}
+
+%%====================================================================
+\section{Phase 2: linear response}
+\label{sec:road-linear}
+%%====================================================================
+
+\begin{enumerate}
+  \item \ki{19} and \ki{18}: the patches of Section~\ref{sec:ki-fixes};
+        regenerate the references of the Si $2^3$ tests.
+  \item \ki{16}: correct \func{symm_vec}; the hBN and CrI$_3$ currents
+        then lose their spurious transverse component.
+  \item \ki{10}: build the velocity-gauge perturbation from the full
+        velocity matrix (first-order phased projector,
+        Section~\ref{sec:pp-phased}). Verify with the gauge-consistency
+        test.
+  \item \ki{07}, \ki{09}: define the kick strength unambiguously, either by
+        adding the perturbation to $\Hmat(t+\Delta t)$ or by documenting the
+        factor $\tfrac12$; write the effective $\mathcal A_0$ or
+        $\int\Evec\,dt$ in the output header.
+  \item \ki{17}: write the instantaneous coefficient, or the diamagnetic
+        current, so that $\sigma(\omega)$ and $\varepsilon(\omega)$ can be
+        obtained without the zero-frequency condition.
+  \item \ki{20}: label rows with $t+\Delta t$.
+\end{enumerate}
+After this phase the regression references for all \texttt{vector
+potential} tests change; the manuscript benchmarks should be rerun once to
+quantify the change (Table~\ref{tab:ki-manuscript}).
+
+%%====================================================================
+\section{Phase 3: Ehrenfest dynamics}
+\label{sec:road-ehrenfest}
+%%====================================================================
+
+\begin{enumerate}
+  \item Robustness: \ki{02}, \ki{05}, \ki{04} (kick after the rebuild).
+  \item Basis transfer: \ki{06} (offsets and arrays) and \ki{27}
+        (Löwdin-orthonormalized overlap, leakage monitor).
+  \item Integrator: \ki{26} (history), then \ki{25} (centered electronic
+        interval). Check the order of the energy drift in $\Delta t_{\mathrm{ion}}$
+        before and after.
+  \item \ki{15}: compute the coordinate-weighted projectors in
+        \texttt{TDDFT CVE}, so that the current is correct in Ehrenfest
+        runs.
+  \item Energy: \ki{24}, and write $E_{\mathrm{TDDFT}} + T_{\mathrm{ion}}$ at
+        every ionic step.
+\end{enumerate}
+
+%%====================================================================
+\section{Phase 4: other fixes}
+\label{sec:road-other}
+%%====================================================================
+
+\ki{01}, \ki{03}, \ki{08}, \ki{11}, \ki{12}, \ki{13}, \ki{14}, \ki{21}, \ki{22},
+and \ki{23} are local changes of a few lines each
+(Table~\ref{tab:ki-fixes}) and can be done in any order. \ki{11} and
+\ki{12} should precede any production use of the laser pulse, and
+\ki{13} any use of \texttt{EH pair} for open-shell systems.
+
+%%====================================================================
+\section{Extensions}
+\label{sec:road-extensions}
+%%====================================================================
+
+\paragraph{Full velocity-gauge laser.} A sustained or pulsed field needs
+the field-dependent nonlocal term and the $A^2$ terms at every step, not
+only at the kick. The exact route rebuilds the projectors at
+$\bk + \Avec(t)/c$ (Section~\ref{sec:pp-phased}); the second-order route
+needs the projectors weighted by $d_\alpha d_\beta$. The current must then
+be measured with the field-dependent operator,
+$\mathbf M(\bk + \Avec/c)$, which also removes \ki{17}. With the field
+inside both $\Hmat(t)$ and $\Hmat(t+\Delta t)$, \ki{07} disappears for the
+laser.
+
+\paragraph{Propagator.} The first-order Magnus propagator is second order
+in $\Delta t$. A fourth-order commutator-free Magnus propagator, or an
+exponential midpoint rule with a self-consistent midpoint Hamiltonian,
+would allow larger steps for long traces such as the 42\,000-step NV$^-$
+runs. Monitoring $\mathrm{Tr}\,\Pmat$ and the eigenvalues of $\Pmat$
+(Section~\ref{sec:prop-accuracy}) costs little and should come first.
+
+\paragraph{Spin dynamics.} Collinear spin-polarized TDDFT exists, with
+\ki{13} and \ki{22} to be fixed. Noncollinear propagation requires a
+two-component density matrix $P_{a\sigma,b\sigma'}$, the four-component
+density (\var{n_rho} $= 4$ is already handled in
+\func{GetNewRho_rmgtddft}), the exchange--correlation magnetic field
+acting on the spinor, and output of the magnetization and spin current.
+Spin--orbit coupling enters through the fully relativistic projectors,
+which carry a spin index in $D_{I,ij}$. The sandbox branch
+\texttt{noncolliner} is the starting point.
+
+\paragraph{Ehrenfest extensions.} With the integrator and the basis
+transfer fixed, the next steps are a time-reversible scheme (centered
+force, velocity Verlet with the electronic half steps), propagation in
+an adiabatic basis that follows the ions without a full ground-state
+calculation per ionic step, and the combination of laser excitation with
+ionic motion.

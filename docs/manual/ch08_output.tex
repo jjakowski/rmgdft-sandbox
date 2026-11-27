@@ -1,0 +1,233 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Output files}
+\label{ch:output}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter documents the files written during a TDDFT run: their
+names, which process writes them, their columns and units, and the time
+at which each row is evaluated. The last point matters for
+postprocessing, because the time column is offset by one step from the
+data.
+
+%%====================================================================
+\section{Overview}
+\label{sec:out-overview}
+%%====================================================================
+
+\begin{longtable}{@{}L{4.6cm}L{3.0cm}L{8.1cm}@{}}
+\caption{Files written by the TDDFT driver. \file{<b>} is the base name
+of the input file, \file{<s>} the spin index (\var{pct.spinpe}), \file{<k>}
+the global $\bk$ index, \file{<p>} the grid rank.}
+\label{tab:out-files}\\
+\toprule
+File & Mode & Content \\
+\midrule
+\endfirsthead
+\toprule
+File & Mode & Content \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\file{<b>_spin<s>_current.dat} & \texttt{vector potential} & Raw current trace $R^\sigma_\alpha(t)$, Eq.~\eqref{eq:cur-R} \\
+\file{<b>_spin<s>_bp_dipole.dat} & \texttt{vector potential} with \key{BerryPhase} & Berry-phase polarization trace \\
+\file{<b>_spin<s>_dipole.dat} & \texttt{electric field}, \texttt{point charge} & Dipole moment \\
+\file{<b>_totalE} & with \key{tddft_energy} & Energy terms \\
+\file{TDDFT_OCC/<b>_spin<s>_kpt<k>_occ.dat} & all & Diagonal of $\Pmat$ near the valence-band maximum \\
+\file{<output_tddft_file>_spin<s>_kpt<k>_gridpe<p>} & all & Binary restart data (Section~\ref{sec:init-restart}) \\
+log file & all & Self-consistent convergence per step; laser $a(t)$ \\
+\end{longtable}
+
+The time-series files are written by the process with \var{pct.kstart}
+$= 0$ and grid rank 0 of each spin group, so a spin-polarized run
+produces one file per spin channel; the energy file only by spin group 0.
+All files are opened in the constructor with mode \texttt{"w"}, also in
+restarted runs (\ki{03}).
+
+%%====================================================================
+\section{Time label}
+\label{sec:out-time}
+%%====================================================================
+
+Each data row is written after the copy $\Pmat_0\gets\Pmat_1$ (step S6)
+and before the time is advanced (step S11), with the time label
+\var{total_time} (\loc{rmg_tddft.cpp}{1366--1380}). The row labeled
+$t_n = n\Delta t$ therefore contains the observable at $t_{n+1}$.
+
+\begin{knownissue}{20}{The time label of every written row is one step early}
+The current, dipole, Berry-phase, occupation, and energy rows are
+evaluated from $\Pmat(t + \Delta t)$ and $\rho(t + \Delta t)$ but labeled with
+\var{total_time} $= t$, which is advanced only afterwards
+(\loc{rmg_tddft.cpp}{1434}). In a fresh run the first row is labeled 0
+and contains the response after one step; the ground-state value appears
+only in the header. A shift of one step is a phase error
+$e^{\iu\omega\Delta t}$ in the Fourier transform, about $4^\circ$ at 10~eV for
+$\Delta t = 0.2$~a.u., which matters when $\mathrm{Re}$ and $\mathrm{Im}$ of
+a response function are separated. \emph{Postprocessing:} use
+$t_n + \Delta t$ as the time of row $n$. \emph{Fix:} write the rows after
+step S11, or label them with \var{total_time}$+\Delta t$.
+\end{knownissue}
+
+%%====================================================================
+\section{Current file}
+\label{sec:out-current}
+%%====================================================================
+
+\paragraph{Format.} Two header lines,
+\begin{lstlisting}[style=plain]
+  &&electric field in cartesian unit:  kx  ky  kz
+  &&current at groud state:  R0x  R0y  R0z nonzero due to kpoint sampling
+\end{lstlisting}
+followed by one row per step, \texttt{"\%f \%18.10e \%18.10e \%18.10e"}:
+time (a.u.), $R^\sigma_x$, $R^\sigma_y$, $R^\sigma_z$
+(\loc{rmg_tddft.cpp}{316--319, 533--534, 1370--1371}).
+
+\paragraph{Meaning and units.} The first line gives the coefficient
+$\bm\kappa$ (Section~\ref{sec:pert-vp}). The columns are the raw trace
+$R^\sigma_\alpha$ of Eq.~\eqref{eq:cur-R} in atomic units of velocity
+(bohr per atomic unit of time, $2.1877\times10^6$~m/s), summed over the
+electrons of spin channel $\sigma$ in one cell, after symmetrization
+(\ki{16}). The charge $q_e = -1$, the division by $\Vcell$, the spin sum,
+and the instantaneous current are not applied
+(Eq.~\eqref{eq:cur-R-to-J}). The ground-state value $\mathbf R_0$ is not
+subtracted from the rows.
+
+%%====================================================================
+\section{Dipole file}
+\label{sec:out-dipole}
+%%====================================================================
+
+\paragraph{Format.} The header gives the field and ``dipole at groud
+state''; each row is \texttt{"\%f \%18.10e \%18.10e \%18.10e"}: time and the
+three components of the dipole moment, in atomic units ($e\,a_0$; 1~a.u.
+$= 2.5417$~D) (\loc{rmg_tddft.cpp}{330--335, 538--539, 1377--1378}).
+
+\paragraph{Definition.} \func{get_dipole} (\file{Misc/get_dipole.cpp})
+computes
+\begin{equation}
+  \boldsymbol\mu = -\int_{\mathrm{cell}}\mathbf x(\br)\,\big[\rho(\br) - \rho_c(\br)\big]\,d^3r
+  \;+\;\sum_I Z_I\,\mathbf x(\mathbf R_I),
+  \label{eq:out-dipole}
+\end{equation}
+where $\rho_c$ is the compensating charge of the local pseudopotential
+and the ionic sum is included only when \texttt{localize\_localpp} is
+false. The coordinate $\mathbf x(\br)$ is the position relative to
+\var{ct.dipole_center}, wrapped into the cell in crystal coordinates
+$[0,1)$, so it jumps by a lattice vector where a crystal coordinate of
+$\br - $\,\var{ct.dipole_center} crosses an integer. The sign makes
+$\boldsymbol\mu$ the physical dipole moment with $q_e = -1$.
+
+\begin{knownissue}{21}{With \texttt{dipole\_correction} the dipole coordinate is cut through the molecule}
+\var{ct.dipole_center} is zero unless \key{dipole_correction} is set; then
+\func{VhcorrDipoleInit} sets it to the ionic charge center
+$\sum_IZ_I\mathbf R_I/N_{\mathrm{el}}$ (\loc{DipoleCorrection.cpp}{119}).
+\func{get_dipole} wraps the coordinate into $[0,1)$ relative to this
+center (\loc{get_dipole.cpp}{54--63}), so the jump of the coordinate lies
+at the charge center, i.e.\ inside the molecule. Charge that crosses the
+cut is then counted with a lever arm of one lattice vector, and the
+dipole and its change become meaningless. Without dipole correction the
+cut is at the cell corner, which is correct for a molecule in the middle
+of the cell. \func{VhcorrDipoleInit} itself uses the symmetric interval
+$(-L/2, L/2]$, so the potential correction is not affected. \emph{Fix:}
+wrap to $[-\tfrac12,\tfrac12)$, as the comment ``vector between a grid
+point and a middle of the cell'' intends and as the two-argument overload
+of \func{get_dipole} already does (\loc{get_dipole.cpp}{192}, ``$+0.5$'').
+The driver calls the three-argument overload. The
+H$_2$O example in \file{Examples/Experimental/TDDFT_test/H2O_RMG} uses
+\key{dipole_correction}.
+\end{knownissue}
+
+\begin{knownissue}{22}{In spin-polarized runs the dipole contains only one spin channel}
+\func{get_dipole} sums over the first \var{FP0_BASIS} points of the density
+array (\loc{get_dipole.cpp}{41--79}). For a spin-polarized
+\texttt{spinobj} these are the density of the calling process's own spin
+channel; the opposite channel follows in memory and is ignored, while
+the ionic or compensating charge is included in full. Each spin file
+therefore contains $-\int\mathbf x\rho_\sigma + (\text{ions})$. The change
+$\Delta\boldsymbol\mu$ summed over the two files is the total change, but
+the absolute values are not dipole moments. The same routine feeds
+\func{DipoleCorrection}, so with \key{dipole_correction} the two spin
+groups apply different dipole-correction potentials. This affects
+ground-state calculations as well. \emph{Fix:} pass the total density.
+\end{knownissue}
+
+%%====================================================================
+\section{Berry-phase file}
+\label{sec:out-bp}
+%%====================================================================
+
+With \key{BerryPhase} in \texttt{vector potential} mode, the constructor
+builds a position-like matrix $\mathbf X$ in \var{BP_Xml} with
+\func{BerryPhase::tddft_Xml}, the finite-difference Berry-connection
+operator of Souza, \'I\~niguez, and Vanderbilt evaluated on the strings of
+$\bk$ points along the field direction. Each row contains the time and
+$\sum_{\bk}w_{\bk}\mathrm{Re}\,\mathrm{Tr}[\Pmat\mathbf X]$ in the first
+column, followed by two zeros (\loc{rmg_tddft.cpp}{1354--1373}). The
+header labels the ground-state value ``(C/m\^{}2)'', but neither the
+header value nor the rows are converted from the raw trace. $\mathbf X$ is
+built once and is not updated in Ehrenfest runs.
+
+%%====================================================================
+\section{Energy file}
+\label{sec:out-energy}
+%%====================================================================
+
+With \key{tddft_energy}, \file{<b>_totalE} contains two header lines with
+the ground-state and first-step values and then one row per step:
+\begin{center}
+time, $E_{\mathrm{tot}}$, $E_{\mathrm{kin+NL}}$, $E_{\mathrm{ES}}$,
+$E_{\mathrm{xc}}$, $E_{\mathrm{II}}$, $T_{\mathrm{ion}}$,
+\end{center}
+in the units of \key{energy_output_units} (\loc{rmg_tddft.cpp}{1304--1328}).
+Here $E_{\mathrm{kin+NL}} = \sum_{\bk}w_{\bk}\mathrm{Tr}[\Pmat\,\mathbf H^{\mathrm{core}}]$
+is the kinetic plus pseudopotential energy of the active space with the
+fixed core Hamiltonian $\mathbf H^{\mathrm{core}}$ of the ground-state
+orbitals; $E_{\mathrm{ES}}$ is the electrostatic energy, $E_{\mathrm{xc}}$
+the exchange--correlation energy, $E_{\mathrm{II}}$ the Ewald ion--ion
+energy, and $T_{\mathrm{ion}}$ the ionic kinetic energy (Ehrenfest runs).
+$E_{\mathrm{tot}}$ also includes the core energy of the frozen states,
+which is not printed separately; it does not include $T_{\mathrm{ion}}$
+(\file{rmg_tddft_energy.cpp}).
+
+\begin{agentnote}
+The row format is \texttt{"\%f  \%16.8e \%16.8e,\%16.8e,\%16.8e,\%16.8e,\%16.8e"}:
+the first three columns are separated by spaces and the rest by commas.
+Read the file with a parser that accepts both separators.
+\end{agentnote}
+
+\begin{knownissue}{24}{Energy terms are evaluated at different times}
+For \var{OrbitalType} = \var{MatrixType}, $E_{\mathrm{kin+NL}}$ uses
+\var{Pn1_cpu} $= \Pmat(t+\Delta t)$; for \var{OrbitalType} \texttt{double}
+and complex \var{MatrixType} ($\Gamma$-point \texttt{vector potential}) it
+uses \var{Pn0_cpu}, which at this point still holds $\Pmat(t)$
+(\loc{rmg_tddft_energy.cpp}{304--323}), while $E_{\mathrm{ES}}$ and
+$E_{\mathrm{xc}}$ always use $\rho(t+\Delta t)$. The resulting one-step
+mismatch shows up as a spurious oscillation of $E_{\mathrm{tot}}$ that can
+be mistaken for poor energy conservation. The energy of the external
+field is not included in either case. \emph{Fix:} use \var{Pn1_cpu} with
+stride 2 in the mixed case.
+\end{knownissue}
+
+%%====================================================================
+\section{Occupation files}
+\label{sec:out-occ}
+%%====================================================================
+
+Each $\bk$ point writes \file{TDDFT_OCC/<b>_spin<s>_kpt<k>_occ.dat}. The
+header names the electron--hole pair of \key{tddft_ehpair}; each row
+contains the time and the diagonal elements $P_{aa}$ for the 13 active
+states $a = \mathrm{VBM} - \Nstart - 5,\dots,\mathrm{VBM} - \Nstart + 7$, with
+$\mathrm{VBM} = N_{\mathrm{el}}/2 - 1$ (\loc{rmg_tddft.cpp}{706--731,
+1382--1397}). The window has the same spin-unpolarized assumption as
+\texttt{EH pair} (\ki{13}). The first row, at time 0, is the initial
+occupation; later rows have the offset of \ki{20}.
+
+%%====================================================================
+\section{Log output}
+\label{sec:out-log}
+%%====================================================================
+
+The log contains the counts of frozen, propagated, and discarded states;
+one line per self-consistent iteration with the step, iteration, and
+error; and, for the laser pulse, one line ``time, vector pot'' per step
+and $\bk$ point with the applied $a(t)$ (Section~\ref{sec:pert-laser}).

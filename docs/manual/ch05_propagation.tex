@@ -1,0 +1,297 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Propagation}
+\label{ch:propagation}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+This chapter describes one time step in detail: the predictor--corrector
+loop, the propagation of $\Pmat$ by the commutator expansion, the density
+and Hamiltonian updates, and the convergence test. The step labels S1--S13
+refer to Table~\ref{tab:md-step}. The chapter ends with two known issues
+in the complex propagation paths that affect $\bk$-point calculations.
+
+%%====================================================================
+\section{The predictor--corrector step}
+\label{sec:prop-overview}
+%%====================================================================
+
+Algorithm~\ref{alg:prop-step} summarizes one step for one $\bk$ point and
+spin channel; the density and the potentials couple all $\bk$ points and
+both spin channels inside the self-consistent loop.
+
+\begin{algorithm}[h]
+\caption{One time step of \func{tddft_md} (\loc{rmg_tddft.cpp}{1045--1478}).}
+\label{alg:prop-step}
+\begin{algorithmic}[1]
+\Require $\Pmat_0 = \Pmat(t)$, $\Hmat_0 = \Hmat(t)$, $\Hmat_{-1} = \Hmat(t-\Delta t)$, accumulator $\Hmat$
+\State Add the laser term $a(t)\mathbf V$ to $\Hmat_0$ and $\Hmat_{-1}$ \Comment{S2, laser only}
+\State $\Hmat_1 \gets 2\Hmat_0 - \Hmat_{-1}$ \Comment{S2, \func{extrapolate_Hmatrix}}
+\Repeat \Comment{S4, at most 10 times}
+  \State $\Om \gets \tfrac{\Delta t}{2}(\Hmat_0 + \Hmat_1)$, stored in \var{Hmatrix_m1_cpu} \Comment{\func{magnus}}
+  \State $\Pmat_1 \gets e^{-\iu\Om}\Pmat_0e^{\iu\Om}$ \Comment{\func{eldyn_ort} $\to$ \func{commutp}}
+  \State $\rho \gets \rho_{\mathrm{gs}} + \sum_{\bk}w_{\bk}\sum_{ab}u_a(\Pmat_1 - \Pmat^{(0)})_{ab}u_b^*$ \Comment{\func{GetNewRho_rmgtddft}}
+  \State $V_{\mathrm{xc}}, V_{\mathrm H}, V_{\mathrm{dip}} \gets$ functionals of $\rho$; $\Delta V \gets V_{\mathrm{new}} - V_{\mathrm{old}}$
+  \State $\Delta\Hmat \gets \langle u_a|\Delta V|u_b\rangle$, stored in \var{Hmatrix_m1_cpu} \Comment{\func{HmatrixUpdate}}
+  \State $\Hmat \gets \Hmat + \Delta\Hmat$; \; $\epsilon \gets \max_{ab}|(\Hmat_1 - \Hmat)_{ab}|$; \; $\Hmat_1 \gets \Hmat$
+\Until{$\epsilon < 10^{-8}$}
+\State $\Pmat_0 \gets \Pmat_1$; \; $\Hmat_{-1}\gets\Hmat_0$; \; $\Hmat_0 \gets \Hmat_1$ \Comment{S6}
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Reuse of \texttt{Hmatrix\_m1\_cpu}.} Within one step this
+buffer has three successive roles: $\Hmat(t-\Delta t)$ for the
+extrapolation, the Magnus generator $\Om$, and the potential-change
+matrix $\Delta\Hmat$. It is restored to $\Hmat(t)$ only at the end of the
+step (S6). The order is correct, but any change that reads
+$\Hmat_{-1}$ after the first iteration, or that parallelizes the
+iterations, will break. The earlier theory document noted this as its
+GAP-5.
+
+\paragraph{Incremental Hamiltonian.} \var{Hmatrix_cpu} is never reset; it
+accumulates $\Delta\Hmat$, where $\Delta V$ is always the change since the
+previous iteration (\loc{rmg_tddft.cpp}{1212--1245}). Correctness relies on
+\var{vh_old}, \var{vxc_old}, and \var{vh_dipole_old} holding the potentials
+from which \var{Hmatrix_cpu} was last updated, which is why they are
+reloaded from the ground state at the start of \func{tddft_md} (step P2).
+Replacing $\Delta V$ by the full potential would double count. The earlier
+theory document noted this as its GAP-6.
+
+%%====================================================================
+\section{Extrapolation and Magnus generator}
+\label{sec:prop-magnus}
+%%====================================================================
+
+\func{extrapolate_Hmatrix} (\file{TDDFT/ELDYN/Magnus.cpp}) forms
+$\Hmat_1 = 2\Hmat_0 - \Hmat_{-1}$, and \func{magnus} forms
+$\Om = \tfrac{\Delta t}{2}(\Hmat_0 + \Hmat_1)$. Both work on the raw
+\texttt{double} arrays with $n_2$ elements for real and $2n_2$ for
+complex \var{MatrixType} (\var{n2_C}); the factor $-\iu$ of the propagator
+is applied inside \func{commutp}. After the first self-consistent
+iteration $\Hmat_1$ is replaced by the rebuilt Hamiltonian, so the
+extrapolation affects only the starting guess and the number of
+iterations, not the converged result.
+
+%%====================================================================
+\section{Propagation of the density matrix}
+\label{sec:prop-bch}
+%%====================================================================
+
+\func{eldyn_ort} (\file{TDDFT/ELDYN/eldyn_ort.cpp}) selects the
+propagator with \var{Ieldyn}: 1 for the commutator expansion, 2 for
+diagonalization of $\Om$, 0 for both. The driver uses 1; the complex
+overload accepts only 1 (\loc{eldyn_ort.cpp}{97--99}).
+
+\func{commutp} (\file{TDDFT/ELDYN/commutp2.cpp}) evaluates the series of
+Eq.~\eqref{eq:th-bch} recursively,
+\begin{equation}
+  \Pmat_1 = \Pmat_0 + \sum_{n\ge1}\mathbf T_n,
+  \qquad
+  \mathbf T_n = \frac{-\iu}{n}\,[\Om,\mathbf T_{n-1}],
+  \qquad \mathbf T_0 = \Pmat_0,
+  \label{eq:prop-series}
+\end{equation}
+until the largest element of $\mathbf T_n$ (real and imaginary parts
+counted separately) is below $10^{-8}$, or 100 terms
+(\loc{rmg_tddft.cpp}{1108--1109}). It has four implementations.
+\begin{description}
+  \item[Real, block-cyclic or single process] (\loc{commutp2.cpp}{304--330}).
+        $\Pmat$ is stored as $\mathbf S + \iu\mathbf A$ with
+        $\mathbf S = \mathrm{Re}\,\Pmat$ symmetric and
+        $\mathbf A = \mathrm{Im}\,\Pmat$ antisymmetric
+        (Section~\ref{sec:templates}). For real symmetric $\Om$,
+        $-\iu[\Om,\mathbf S + \iu\mathbf A] = [\Om,\mathbf A] - \iu[\Om,\mathbf S]$,
+        and both commutators are computed from one product and its
+        transpose: \func{commatr} returns
+        $\Om\mathbf A + (\Om\mathbf A)^{\mathsf T} = [\Om,\mathbf A]$ and
+        \func{commstr} returns
+        $\Om\mathbf S - (\Om\mathbf S)^{\mathsf T} = [\Om,\mathbf S]$. Each term
+        costs two real matrix products and two transposes.
+  \item[Real, tiled] (\loc{commutp2.cpp}{258--300}). The same algebra with
+        the full $\Om$ gathered on every process and the transposes done
+        by \func{TiledM_transpose}.
+  \item[Real, GPU] (\loc{commutp2.cpp}{331--382}). The block-cyclic
+        algorithm with device buffers.
+  \item[Complex] (\loc{commutp2.cpp}{390--471}). For complex Hermitian
+        $\Om$ and $\Pmat$, two complex products per term. With
+        \key{tddft_gpu} and \key{tddft_tiledMM} the code forms
+        $\mathbf C = \Om\mathbf T$ and then
+        $\mathbf T \gets -\tfrac{\iu}{n}(\mathbf C - \mathbf C^\dagger)$ with
+        \func{zcommute_driver}; otherwise it forms the commutator with two
+        \func{mgpu_zgemm_driver} calls.
+\end{description}
+
+\begin{knownissue}{18}{The complex commutator expansion has the wrong sign except on GPUs with tiled matrices}
+In the second complex branch (\loc{commutp2.cpp}{445--458}), with
+$\alpha = -\iu/n$, the code computes $\mathbf C = \alpha\Om\mathbf T$ and then
+$\mathbf C \gets \alpha\mathbf T\Om - \mathbf C$, i.e.
+$\mathbf T_n = (+\iu/n)[\Om,\mathbf T_{n-1}]$. This propagates
+$e^{+\iu\Om}\Pmat e^{-\iu\Om}$, the opposite sign of the real path, of the
+GPU tiled path ($-\tfrac{\iu}{n}(\mathbf C - \mathbf C^\dagger)$ with
+$\mathbf C = \Om\mathbf T$), and of $\iu\dot{\Pmat} = [\Hmat,\Pmat]$ in the
+storage convention of Section~\ref{sec:index}. This branch is used for
+every complex \var{MatrixType} run except GPU with tiled matrices, i.e.\
+for all \texttt{vector potential} runs on CPUs.
+
+For a $\bk$ set closed under $\bk\to-\bk$, the conjugated dynamics is the
+correct dynamics at $-\bk$ with the perturbation reversed; the written
+current is then $J_{\mathrm{code}}(\kappa) = -J(-\kappa) = J_{\mathrm{odd}}
+- J_{\mathrm{even}}$, where $J_{\mathrm{odd}}$ and $J_{\mathrm{even}}$ are
+the parts odd and even in the perturbation. Linear response is
+therefore unaffected, but all even-order responses (second-harmonic
+generation, optical rectification) have the wrong sign in
+non-centrosymmetric systems. A self-consistent toy model
+(\file{scripts/check_complex_paths.py}) reproduces
+$J_{\mathrm{code}} = J_{\mathrm{odd}} - J_{\mathrm{even}}$ to machine
+precision. \emph{Fix:} swap the two products, i.e.\ compute
+$\mathbf C = \alpha\mathbf T\Om$ first and then $\alpha\Om\mathbf T - \mathbf C$.
+\end{knownissue}
+
+%%====================================================================
+\section{Density update}
+\label{sec:prop-density}
+%%====================================================================
+
+\func{GetNewRho_rmgtddft} implements Eq.~\eqref{eq:th-rho} for one $\bk$
+point (\file{TDDFT/RMG_TDDFT/GetNewRho_rmgtddft.cpp}).
+\begin{itemize}
+  \item \emph{CPU} (lines 136--235). Gather the full
+        $\Nst\times\Nst$ matrix on every process (\func{MPI_Allgather} in
+        the tiled layout, \func{GatherEigvectors} in the block-cyclic
+        layout), subtract the ground-state occupations from the diagonal
+        (line 195), form $x_b = \sum_au_aR_{ab}$ with one GEMM over the
+        local grid points (lines 198--199), and accumulate
+        $\mathrm{Re}\sum_bu_bx_b^*$ (line 209). For noncollinear spinors the
+        four components of the spin density are accumulated
+        (lines 215--231).
+  \item \emph{GPU} (lines 69--134). The same algorithm on the device, with
+        \func{GpuRhomatrixConvert} for the subtraction of the occupations,
+        NCCL for the gather in the tiled layout, and \func{GpuProductBr} for
+        the product. With \key{tddft_floatprecision} the orbitals and the
+        GEMM are in single precision.
+\end{itemize}
+The coarse-grid density is interpolated to the fine grid, the $\bk$
+contributions are weighted and reduced over \var{pct.kpsub_comm}, the
+ground-state density is added, and the opposite spin density is fetched
+with \texttt{rho.get\_oppo()} (\loc{rmg_tddft.cpp}{1166--1204}).
+
+%%====================================================================
+\section{Potential and Hamiltonian update}
+\label{sec:prop-hupdate}
+%%====================================================================
+
+\paragraph{Potentials.} In each iteration the code saves the previous
+potentials, computes $V_{\mathrm{xc}}$ with \func{compute_vxc} (adiabatic
+functional of the instantaneous density), the Hartree potential with
+\func{VhDriver} (FFT Poisson solver; the multigrid solver is disabled),
+the dipole moment and, with \key{dipole_correction}, the dipole-correction
+potential, and forms
+$\Delta V = (V_{\mathrm{xc}} + V_{\mathrm H} + V_{\mathrm{dip}})_{\mathrm{new}} -
+(V_{\mathrm{xc}} + V_{\mathrm H} + V_{\mathrm{dip}})_{\mathrm{old}}$ on the
+fine grid, which \func{GetVtotPsi} restricts to the coarse grid
+(\loc{rmg_tddft.cpp}{1212--1245}).
+
+\begin{agentnote}
+\func{VhDriver} is called with the argument \texttt{1.0-12}
+(\loc{rmg_tddft.cpp}{649, 991, 1224}), which evaluates to $-11$, not
+$10^{-12}$. The argument is the target residual of the multigrid solver,
+which is disabled; the FFT solver ignores it, so the typo is harmless as
+long as \key{poisson_solver} is \texttt{pfft}.
+\end{agentnote}
+
+\paragraph{Matrix of $\Delta V$.} \func{HmatrixUpdate}
+(\file{TDDFT/RMG_TDDFT/HmatrixUpdate.cpp}) applies $\Delta V$ to the
+orbitals and forms $\langle u_a|\Delta V|u_b\rangle$ by block columns: for
+block $j$ it computes the rows $a \ge jn_b$ with one GEMM and fills the
+upper part by Hermitian conjugation. The CPU path uses the ScaLAPACK
+block size $n_b$; the GPU path uses blocks of
+$\max(1024, n_b)$ states. With noncollinear spin the $2\times2$
+exchange--correlation field is applied to the spinor.
+
+\begin{knownissue}{19}{The CPU block-cyclic branch of \texttt{HmatrixUpdate} stores the transposed matrix}
+In the block-cyclic branch (\loc{HmatrixUpdate.cpp}{351--395}) the element
+at global position (row $r$, column $c$) is set to
+$\langle u_c|\Delta V|u_r\rangle = \langle u_r|\Delta V|u_c\rangle^*$ in both the
+upper and the lower blocks; the tiled and GPU branches store
+$\langle u_r|\Delta V|u_c\rangle$. For real orbitals ($\Gamma$ point) the two
+are equal. For complex orbitals the self-consistent part of the
+Hamiltonian is conjugated, while the perturbation, the current matrices,
+and the density use the untransposed convention. This changes the
+linear response. The regression references confirm it: for the
+Si $2\times2\times2$ tests, which differ only in \key{tddft_tiledMM}, the
+induced currents in \file{tests/RMG_TDDFT/Si-8atom-2x2x2-double-scalapack}
+and \file{-tiledMM} differ by up to $7\%$, while the $\Gamma$-point pair
+agrees to all printed digits. The toy model reproduces an error
+proportional to the strength of the self-consistent kernel. Each test
+compares only with its own reference (tolerance $2\%$), so the suite does
+not detect the disagreement. \emph{Fix:} swap the roles of $i$ and $j$
+in the two block-cyclic fills, so that the element (row $r$, column $c$)
+receives $\langle u_r|\Delta V|u_c\rangle$, and add a test that compares the
+two layouts.
+\end{knownissue}
+
+\paragraph{Convergence.} After the update, $\Hmat \gets \Hmat + \Delta\Hmat$,
+the difference $\Hmat_1 - \Hmat$ is formed, and \func{tstconv} returns its
+largest element, reduced over \var{eldyn_comm}; the code then reduces
+the error over $\bk$ points and spin channels and stores
+$\Hmat_1\gets\Hmat$ (\loc{rmg_tddft.cpp}{1268--1288}). Each iteration prints
+a line ``step: \ldots{} iteration: \ldots{} err= \ldots''.
+
+\begin{agentnote}
+The loop stops after 10 iterations whether or not the threshold is
+reached, and no warning is printed. Monitor the last ``err'' of each
+step in the log; values that stay above $10^{-8}$ indicate that the time
+step is too large or that the density changes too fast (for example
+during a strong pulse).
+\end{agentnote}
+
+%%====================================================================
+\section{Which paths are correct}
+\label{sec:prop-paths}
+%%====================================================================
+
+Table~\ref{tab:prop-paths} combines \ki{18} and \ki{19}. The
+self-consistent response is correct in every path except the CPU
+block-cyclic path with complex orbitals; even-order nonlinear responses
+are correct only in real runs and on GPUs with tiled matrices.
+
+\begin{table}[h]
+\centering
+\caption{Status of the propagation paths for complex \var{MatrixType}
+(\texttt{vector potential}, or $\bk$ points in any mode). Real runs
+(\texttt{electric field} at $\Gamma$) use the real paths, which have
+neither issue.}
+\label{tab:prop-paths}
+\small
+\begin{tabularx}{\textwidth}{@{}lccX@{}}
+\toprule
+Path & sign (\ki{18}) & $\Delta\Hmat$ (\ki{19}) & Consequence \\
+\midrule
+GPU, tiled & correct & correct & correct \\
+GPU, not tiled & reversed & correct & linear response correct; even orders reversed \\
+CPU, tiled & reversed & correct & linear response correct; even orders reversed \\
+CPU, block-cyclic, $\Gamma$ & reversed & correct (real) & linear response correct; even orders reversed \\
+CPU, block-cyclic, $\bk\ne0$ & reversed & transposed & self-consistent linear response wrong \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%====================================================================
+\section{Conservation and accuracy}
+\label{sec:prop-accuracy}
+%%====================================================================
+
+\paragraph{Conservation.} The exact propagator conserves
+$\mathrm{Tr}\,\Pmat$, the Hermiticity of $\Pmat$, and its eigenvalues
+(idempotency for integer occupations). The code does not monitor any of
+these. The occupation files (Section~\ref{sec:out-occ}) show only 13
+diagonal elements; for a check of the trace, write
+$\sum_aP_{aa}$ at every step, or compare the sum of the occupations at
+the start and the end of a run.
+
+\paragraph{Time step.} The first-order Magnus propagator with the
+trapezoidal generator has a global error of $\mathcal O(\Delta t^2)$. The
+number of commutator terms grows with $\|\Om\|\approx\Delta t\,
+(\varepsilon_{\max} - \varepsilon_{\min})/2$, where the spread of the
+active-space eigenvalues is set by the highest propagated state. Typical
+values are $\Delta t = 0.05$--$0.2$~a.u. The time step also limits the
+highest resolved frequency to $\pi/\Delta t$ and, through \ki{09}, sets
+the strength of the velocity-gauge kick.

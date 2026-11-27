@@ -1,0 +1,44 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\chapter{Change log}
+\label{app:changelog}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+Record here every change of the pinned commits and every revision of a
+code reference, newest first.
+
+\begin{longtable}{@{}p{2.2cm}p{2.4cm}p{10.2cm}@{}}
+\toprule
+Date & Code commit & Change \\
+\midrule
+\endhead
+2026-11-18 & \upstreamcommit & Batch 4b: symmetric Fourier convention
+(Section~\ref{sec:th-fourier}), as in the manuscript; factors $\sqrt{2\pi}$
+in the field spectra of Tables~\ref{tab:th-profiles} and
+\ref{tab:pert-normalization}, Eqs.~\eqref{eq:th-sigma-step},
+\eqref{eq:th-sigma-impulseA}, \eqref{eq:pert-vp-strength}, \eqref{eq:pp-dft},
+\eqref{eq:pp-sigma}, \eqref{eq:pp-C}, \eqref{eq:pp-alpha}, and
+Table~\ref{tab:ver-proposed}; note on discrete transforms in
+Section~\ref{sec:pp-current}. Sign of $\mathrm{Im}\,\alpha$ in the
+absorption cross section and $S(\omega)$ of the dipole route corrected
+(Section~\ref{sec:pp-dipole}). \\
+2026-11-18 & \upstreamcommit & Batch 4: Chapters~\ref{ch:howto} (How to use),
+\ref{ch:ehrenfest} (Ehrenfest dynamics), \ref{ch:verification}
+(Verification), \ref{ch:issues} (Known issues: classes, fixes, patches,
+manuscript impact), \ref{ch:roadmap} (Roadmap), \ref{ch:legacy} (Earlier
+code versions); Appendices~\ref{app:index}, \ref{app:inputs},
+\ref{app:pseudo}; known issues \ki{25}--\ki{27}. \\
+2026-11-18 & \upstreamcommit & Batch 3: Chapters~\ref{ch:init} (Initialization),
+\ref{ch:propagation} (Propagation), \ref{ch:output} (Output files),
+\ref{ch:postprocessing} (From time series to spectra), and
+\ref{ch:parallel} (Parallelization); known issues \ki{18}--\ki{24};
+scripts \file{check_bch_sign.py} and \file{check_complex_paths.py}. \\
+2026-11-18 & \upstreamcommit & Batch 2: Chapter~\ref{ch:theory} (Theory, supersedes
+\file{docs/rmg_tddft_theory.tex}), Chapter~\ref{ch:perturbations}
+(Perturbations, with numerical checks in \file{scripts/}),
+Chapter~\ref{ch:current} (Current operator); known issues
+\ki{07}--\ki{17}. \\
+2026-11-18 & \upstreamcommit & Batch 1: skeleton, Chapter~\ref{ch:conventions}
+(Conventions), Chapter~\ref{ch:flow} (Program flow); known issues
+\ki{01}--\ki{06}. \\
+\bottomrule
+\end{longtable}
