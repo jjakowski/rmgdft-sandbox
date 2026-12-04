@@ -1,0 +1,429 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% sec_implementation.tex
+%% Section 3: Implementation
+%% RMG Periodic RT-TDDFT — Paper 2
+%% Shortened 2026-11-18: duplicates of Sec. 2 replaced by references,
+%% Table 2 moved here and revised, Algorithm 1 corrected.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+
+In this section, we describe the implementation of the periodic velocity-gauge
+RT-TDDFT formulation of Sec.~\ref{sec:methodology} in \texttt{RMG}. The
+implementation builds on the density-matrix propagation scheme of the
+finite-system RT-TDDFT module\cite{jakowski-rmg-tddft-2025} and extends it to
+periodic boundary conditions, $\mathbf k$-point sampling, and collinear spin
+polarization, with the optical response obtained from the macroscopic current.
+All equations in this section are written in atomic units, $\hbar=m_e=e=1$ and
+$q_e=-1$, with $c$ explicit.
+
+
+%--------------------------------------------------------------------
+\subsection{Density-Matrix Propagation}
+\label{sec:implementation-density-matrix}
+%--------------------------------------------------------------------
+
+The computational scheme is summarized in
+Algorithm~\ref{alg:tddft-periodic}. It follows the finite-system
+implementation\cite{jakowski-rmg-tddft-2025} with three modifications:
+(1) the perturbation is a velocity-gauge kick instead of a length-gauge
+dipole kick; (2) the current replaces the dipole moment as the
+observable; and (3) the Hamiltonian and density matrices are propagated
+separately for each $\mathbf k$ point and spin channel.
+
+
+\begin{algorithm}[h!]
+\caption{Periodic RT-TDDFT Algorithm (VECTOR\_POT mode)}
+\label{alg:tddft-periodic}
+\begin{algorithmic}[1]
+\scriptsize
+
+\item[{\bf /* Ground state DFT calculations: */}]
+\State Generate Bloch orbitals $|\psi_{n,\mathbf{k}}\rangle$,
+       Kohn-Sham Hamiltonian $\vb{H}^\sigma_{0,\mathbf{k}}$
+       for each k-point $\mathbf{k}$ and spin $\sigma$
+\State Select active space: $N_{\mathrm{occ}}$ occupied +
+       $N_{\mathrm{virt}}$ virtual orbitals
+\item[]
+
+\item[{\parbox[t]{\linewidth}{\bf /* Build current operator matrices and apply the kick (before time loop): */}}]
+\State For each k-point $\mathbf{k}$ and spin $\sigma$:
+\State \quad Build kinetic (paramagnetic) current matrix:
+\item[] \quad $J^\alpha_{ab} \leftarrow
+         \langle\psi_a|(-\imath\nabla_\alpha + k_\alpha)|\psi_b\rangle$
+       \quad [VecPHmatrix()]
+\State \quad Add the kick $\sum_\alpha\kappa_\alpha J^\alpha$ to
+       $\vb{H}_{0,\mathbf{k}}$ and $\vb{H}_{-1,\mathbf{k}}$
+       (kinetic part only)
+\State \quad Add nonlocal PP correction:
+\item[] \quad $J^\alpha_{ab} \leftarrow J^\alpha_{ab}
+         -\imath\langle\psi_a|[\hat{r}_\alpha, \Vnl]|\psi_b\rangle$
+       \quad [CurrentNlpp()]
+\item[]
+
+\item[{\bf /* Initialize density matrix: */}]
+\State $\vb{P}^0_{\mathbf{k}} \leftarrow \mathrm{diag}(f_{n,\mathbf{k}})$
+       \quad (occupation numbers on diagonal)
+\item[]
+
+\item[{\bf /* Time loop: */}]
+\For{$j = 1$ to $N_{\mathrm{steps}}$}
+  \State $t \leftarrow t_0 + j \cdot \Delta t$
+  \State \textbf{Extrapolate:}
+         $\vb{H}_{1,\mathbf{k}} \leftarrow 2\vb{H}_{0,\mathbf{k}}
+          - \vb{H}_{-1,\mathbf{k}}$ \quad [extrapolate\_Hmatrix()]
+  \item[]
+  \item[{\bf /* Self-consistent Hamiltonian loop: */}]
+  \While{$\|\vb{H}_{1}^{\mathrm{new}} - \vb{H}_{1}^{\mathrm{old}}\|_\infty
+          > H_{\mathrm{thrs}}$}
+    \State \textbf{Magnus operator:}
+           $\vb{\Omega}_\mathbf{k} \leftarrow
+            -\imath\cdot\tfrac{1}{2}(\vb{H}_{0,\mathbf{k}}
+            + \vb{H}_{1,\mathbf{k}})\Delta t$
+           \quad [magnus()]
+    \State \textbf{Propagate density matrix:}
+           $\vb{P}^1_\mathbf{k} \leftarrow
+            \vb{P}^0_\mathbf{k} + [\vb{\Omega}_\mathbf{k}, \vb{P}^0_\mathbf{k}]
+            + \ldots$ \quad [eldyn\_ort() / commutp()]
+    \State \textbf{Update density:}
+           $\rho^\sigma(\mathbf{r}) \leftarrow \rho^\sigma_{\mathrm{gs}}(\mathbf{r})
+            + \sum_\mathbf{k} w_\mathbf{k}
+              \sum_{ab} \psi_{a,\mathbf{k}}(\mathbf{r})\,\Delta P_{ab,\mathbf{k}}\,
+              \psi^*_{b,\mathbf{k}}(\mathbf{r})$
+           \quad [GetNewRho\_rmgtddft()]
+    \State \textbf{Update potentials:}
+           $V_{\mathrm{H}}[\rho]$, $V^\sigma_{\mathrm{xc}}[\rho^\uparrow,\rho^\downarrow]$
+    \State \textbf{Update Hamiltonian:}
+           $\vb{H}_{1,\mathbf{k}}^{\mathrm{new}} \leftarrow
+            \langle\psi_a|\hat{H}[\rho]|\psi_b\rangle$
+           \quad [HmatrixUpdate()]
+  \EndWhile
+  \item[]
+  \State \textbf{Extract current:}
+         $J_\alpha(t) \leftarrow
+          \mathrm{Re}\sum_{\mathbf{k}} w_\mathbf{k}\,
+          \mathrm{Tr}[\vb{P}^1_\mathbf{k}\cdot\vb{J}^\alpha_\mathbf{k}]$
+  \State \textbf{Advance:}
+         $\vb{P}^0 \leftarrow \vb{P}^1$;\;
+         $\vb{H}_{-1} \leftarrow \vb{H}_{0}$;\;
+         $\vb{H}_{0} \leftarrow \vb{H}_{1}$
+\EndFor
+\item[]
+\item[{\bf /* Postprocessing: */}]
+\State Fourier transform $J_\alpha(t)$ for each Cartesian direction $\alpha$
+\State Compute $\sigma_{\alpha\beta}(\omega)$,
+       $\varepsilon_{\alpha\beta}(\omega)$
+\end{algorithmic}
+\end{algorithm}
+
+
+A simulations  begin from a converged ground-state Kohn--Sham
+calculation. For each $\mathbf k$ point and spin channel $\sigma$, the
+ground-state cell-periodic orbitals form a fixed basis, in which
+\texttt{RMG} propagates the active-space matrices
+$\mathbf H_{\mathbf k}^{\sigma}(t)$ and
+$\mathbf P_{\mathbf k}^{\sigma}(t)$ of
+Sec.~\ref{sec:density-matrix-propagation}. 
+The active space consists of the $N_{\rm active}=N_{\rm occ}+N_{\rm virt}$
+Kohn--Sham states starting at the band index given by the input parameter
+\texttt{tddft\_start\_state}. The states below this index are frozen at their
+ground-state contribution. The Hamiltonian and density matrices are therefore
+of size $N_{\rm active}\times N_{\rm active}$.
+Both Hamiltonian and density matrices matrices are diagonal at $t=0$, 
+because the basis consists of the ground-state Kohn--Sham orbitals,
+\begin{equation}
+  H^{\sigma}_{ab,\mathbf k}(0)=\epsilon^{\sigma}_{a\mathbf k}\,\delta_{ab},
+  \qquad
+  P^{\sigma}_{ab,\mathbf k}(0)=f^{\sigma}_{a\mathbf k}\,\delta_{ab},
+  \label{eq:impl_initial_h_p}
+\end{equation}
+where $\epsilon^{\sigma}_{a\mathbf k}$ and $f^{\sigma}_{a\mathbf k}$ are the
+ground-state Kohn--Sham eigenvalue and occupation of the $a$-th active state.
+Both occupied and unoccupied states inside the active space participate in
+the response. The number of virtual states used in the active space  
+is therefore a convergence parameter.
+The present periodic RT-TDDFT  implementation is restricted 
+to norm-conserving pseudopotentials.
+
+Each time step uses the  Magnus generator of
+Eq.~\eqref{eq:midpoint_magnus_kspin} and the nested-commutator series of
+Eq.~\eqref{eq:bch_recursive_sum}. The endpoint Hamiltonian
+$\mathbf H_{\mathbf k}^{\sigma}(t+\Delta t)$ is obtained
+self-consistently. \texttt{RMG}  extrapolates it linearly from the
+two preceding Hamiltonians during  the first iteration, 
+then propagates the density matrix, reconstructs
+the spin densities from the active-space change $\Delta\mathbf P$ by
+Eq.~\eqref{eq:density_reconstruction_delta_p}, 
+and updates the endpoint Hamiltonian by adding  the corrections to 
+the Hartree and exchange--correlation potentials resulting 
+from the electronic density changes due to time evolution,
+\begin{equation*}
+  \begin{split}
+  \mathbf H(t+\Delta t)
+  	&\rightarrow \boldsymbol{\Omega}
+  	\rightarrow \mathbf P(t+\Delta t)
+  	\rightarrow \rho^\sigma(\mathbf r,t+\Delta t)
+  \\
+  	&\rightarrow V_{\rm H}[\rho], V_{\rm xc}^{\sigma}[\rho^\uparrow,\rho^\downarrow]
+  	\rightarrow \mathbf H(t+\Delta t).
+  \end{split}
+\end{equation*}
+The cycle  is repeated until the change of the endpoint Hamiltonian falls
+below a threshold. The two spin channels are propagated as separate
+matrix problems, coupled through the total density in the Hartree term
+and through the spin-dependent exchange--correlation functional. 
+Exact unitary propagation conserves the trace, Hermiticity, and eigenvalues of
+each density matrix. These quantities are conserved during the propagation up to the
+truncation of the Magnus and commutator series and the self-consistency
+threshold.
+Further details on the density-matrix propagation are given in
+Refs.~\citenum{lvnmd,jakowski-rmg-tddft-2025}.
+
+%--------------------------------------------------------------------
+\subsection{Velocity-Gauge Perturbation and Current Evaluation}
+\label{sec:implementation-perturbation-current}
+%--------------------------------------------------------------------
+
+\paragraph{Perturbation.}
+In the velocity gauge, the external field enters the TDKS Hamiltonian of
+Eq.~\eqref{eq:H_VG} through the kinetic term and through the phase of the
+nonlocal pseudopotential. For a spatially uniform vector potential,
+$\vb{A}$ commutes with $\hat{\vb{p}}$, and in atomic units the kinetic term
+expands as
+\begin{equation}
+  \frac{1}{2}\Big(\hat{\vb{p}}+\frac{1}{c}\vb{A}\Big)^2
+  =\frac{1}{2}\hat{\vb{p}}^2+\frac{1}{c}\vb{A}\cdot\hat{\vb{p}}
+   +\frac{1}{2c^2}A^2 .
+  \label{eq:impl_kinetic_expansion}
+\end{equation}
+The first term is the  usual kinetic energy term.
+The second term, linear in $\vb{A}$, represents  the perturbation.
+The last term (proportional to $A^2$) is a multiple of the identity. It commutes with the density
+matrix and therefore drops out of the propagation exactly.
+For a nonuniform vector potential, the two cross terms differ by the divergence
+of $\vb{A}$, $\hat{\vb{p}}\cdot\vb{A}=\vb{A}\cdot\hat{\vb{p}}-\imath\,(\nabla\cdot\vb{A})$.
+In the Coulomb gauge, $\nabla\cdot\vb{A}=0$, they are therefore equal, and
+Eq.~\eqref{eq:impl_kinetic_expansion} holds as well. However, for a nonuniform
+$\vb{A}$ the last term of Eq.~\eqref{eq:impl_kinetic_expansion} becomes a local
+potential, $A^2(\vb{r},t)/2c^2$. This term is a second-order, and thus
+nonlinear, perturbation in $\vb{A}$ and is neglected in the linear-response
+regime.
+
+
+
+In the basis of the cell-periodic
+orbitals, $\hat{\vb{p}}$ becomes $\hat{\vb{p}}+\mathbf k$, and \texttt{RMG}
+evaluates it as the kinetic momentum matrix
+\begin{equation}
+  M_{ab,\mathbf k,\alpha}^{\rm kin,\sigma}
+  =
+  \imath
+  \left\langle
+    \left(\nabla_\alpha+\imath k_\alpha\right)
+    u_{a\mathbf k}^{\sigma}
+    \middle|
+    u_{b\mathbf k}^{\sigma}
+  \right\rangle_{\rm cell},
+  \label{eq:impl_mkin}
+\end{equation}
+which, after integration by parts, is the matrix element of
+$-\imath\nabla_\alpha+k_\alpha$, with $k_\alpha$ being the Bloch contribution
+to the momentum. The strength of the perturbation is specified by the three
+numbers $\kappa_\alpha$ of the input parameter \texttt{electric\_field\_tddft},
+and the perturbing matrix
+\begin{equation}
+  \Delta\mathbf H_{\mathbf k}^{\sigma}
+  =
+  \sum_\alpha
+  \kappa_\alpha
+  \mathbf M_{\mathbf k,\alpha}^{\rm kin,\sigma}
+  \label{eq:impl_vector_pot_kick}
+\end{equation}
+is added to the Hamiltonian at the beginning of the first time step only.
+\myblue{[COMMENT: the  non-local contribution to PERTURBATION is NOT IMPLEMEMNTED ]
+Comparing Eq.~\eqref{eq:impl_vector_pot_kick} with the linear term of
+Eq.~\eqref{eq:impl_kinetic_expansion} identifies $\kappa_\alpha$ with
+$A_\alpha/c$ during the kick. The first-order phase of the nonlocal
+pseudopotential, Eq.~\eqref{eq:VNL_linear}, contributes a second term linear in
+$\vb{A}$, which is not included in Eq.~\eqref{eq:impl_vector_pot_kick}. The
+consequences of this approximation are discussed below, together with the
+current.
+}
+
+
+%--------------------------------------------
+\paragraph{Time envelope of the kick.}
+\label{sec:rmg_vg_frequency_response}
+In the present implementation of velocity-gauge RT-TDDFT in \texttt{RMG}, the
+time dependence of the perturbation corresponds to a Dirac delta
+vector-potential impulse,
+\begin{equation}
+  \vb{A}(t)=\boldsymbol{\mathcal A}_0\,\delta(t).
+  \label{eq:impl_A0}
+\end{equation}
+The impulse is applied through the perturbing matrix of
+Eq.~\eqref{eq:impl_vector_pot_kick}, which is added only to the Hamiltonian at
+$t=0$ and thus acts only during the first time step. 
+On the discrete time grid, the kick therefore corresponds to a triangular pulse
+of height $c\,\kappa_\alpha$ and duration $\Delta t$, with  the 
+integrated strength of the pulse kick, $\mathcal A_{0,\alpha}=c\,\kappa_\alpha\Delta t/2$.
+
+A more common choice in velocity-gauge RT-TDDFT is a step in the vector
+potential, $\vb{A}(t)=-c\,\vb{E}_0\Theta(t)$.\cite{Bertsch2000}
+The two vector potentials, however, correspond to different electric fields
+(Sec.~\ref{sec:observables}). The step gives $\vb{E}(t)=\vb{E}_0\delta(t)$, a
+broadband field with a frequency-independent spectrum,
+$\vb{E}(\omega)=\vb{E}_0/\sqrt{2\pi}$.  In contrast, the impulse of Eq.~\eqref{eq:impl_A0} 
+gives a field proportional to the time derivative of the Dirac delta, 
+$\vb{E}(t)=-c^{-1}\boldsymbol{\mathcal A}_0\,\delta'(t)$, with a spectrum 
+that grows linearly with frequency, 
+$\vb{E}(\omega)=-\imath\omega\boldsymbol{\mathcal A}_0/(c\sqrt{2\pi})$.
+The spectrum of the field must therefore be taken into account when the electric
+susceptibility and optical conductivity tensors,
+Eq.~\eqref{eq:chi_sigma_def}, are obtained from the current. 
+
+The step and impulse realizations of the velocity-gauge perturbation
+are compared in Table~\ref{tab:vg-algorithms}. The main
+advantage of the impulse is that the Hamiltonian and the current operator are
+field free after the first time step, $t\ge\Delta t$. Thus, neither the
+diamagnetic term nor the phase of the nonlocal pseudopotential has to be carried
+through the propagation, and the kick only prepares the initial state of the
+field-free time evolution.
+
+%======================
+
+\begin{table*}[t]
+\caption{Comparison of two velocity-gauge realizations of a broadband
+perturbation. The step-$A$ scheme is the conventional velocity-gauge
+representation of an electric-field $\delta$ kick; the impulse-$A$
+scheme is used in this work. Both start from the field-free ground
+state, with $\vb A=0$ and $\hat V^{V}_{\rm NL}=\hat V_{\rm NL}$. Field
+spectra refer to the symmetric Fourier transform,
+Eq.~\eqref{eq:fourier_convention}.}
+\label{tab:vg-algorithms}
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}}
+\hline
+ & Step-$A$ (conventional) & Impulse-$A$ (this work) \\
+\hline
+Vector potential
+ & $\vb A(t)=-c\,\vb E_0\,\Theta(t)$
+ & $\vb A(t)=\boldsymbol{\mathcal A}_0\,\delta(t)$ \\
+Electric field
+ & $\vb E(t)=\vb E_0\,\delta(t)$
+ & $\vb E(t)=-c^{-1}\boldsymbol{\mathcal A}_0\,\delta'(t)$ \\
+Field spectrum
+ & $\vb E(\omega)=\vb E_0/\sqrt{2\pi}$, flat
+ & $\vb E(\omega)=-\imath\omega\boldsymbol{\mathcal A}_0/(c\sqrt{2\pi})$,
+   $\propto\omega$ \\
+Hamiltonian for $t>0$
+ & contains $\vb A$ in the kinetic term and in the phase of
+   $\hat V^{V}_{\rm NL}$
+ & field free \\
+Current operator for $t>0$
+ & $\hat I_\alpha[\vb A]$: paramagnetic, diamagnetic, and phased
+   nonlocal terms
+ & $\hat I^{(0)}_\alpha$: paramagnetic and nonlocal terms \\
+Conductivity
+ & $\sigma_{\alpha\beta}=\sqrt{2\pi}\,\Delta J_\alpha(\omega)/E_{0,\beta}$
+ & $\sigma_{\alpha\beta}=\sqrt{2\pi}\,(\imath c/\omega)\,
+    \Delta J_\alpha(\omega)/\mathcal A_{0,\beta}$ \\
+%Low-frequency limit
+% & well conditioned
+% & noise amplified by $\omega^{-1}$ \\
+\hline
+\end{tabular}
+\end{table*}
+%============================
+
+
+\paragraph{Current.}
+After the kick, the current is evaluated from the propagated density matrices
+with the field-free current operator, Eq.~\eqref{eq:formal_charge_current_operator}
+with $\vb{A}=0$. Its kinetic part is the matrix of Eq.~\eqref{eq:impl_mkin}, and
+its nonlocal part is the matrix of the commutator term without the charge
+factor,
+\begin{equation}
+  M_{ab,\mathbf k,\alpha}^{\rm NL,\sigma}
+  = \frac{1}{\imath} \left\langle u_{a\mathbf k}^{\sigma} \left| \left[ \hat r_\alpha,\hat V_{{\rm NL},\mathbf k}^{\sigma} \right] \right|
+    u_{b\mathbf k}^{\sigma} \right\rangle_{\rm cell},
+  \label{eq:impl_mnl}
+\end{equation}
+which \texttt{RMG} evaluates from the projectors and the coordinate-weighted
+projectors (Appendix~\ref{app:current}). The matrix used for the current is
+\begin{equation}
+  \mathbf M_{\mathbf k,\alpha}^{\rm raw,\sigma}
+  =
+  \mathbf M_{\mathbf k,\alpha}^{\rm kin,\sigma}
+  +
+  \mathbf M_{\mathbf k,\alpha}^{\rm NL,\sigma},
+  \label{eq:impl_mraw}
+\end{equation}
+and for DFT+$U$ calculations it also includes the commutator with the Hubbard
+projectors. Each $\mathbf k$ point and spin channel has its own active-space
+matrices, and the current of spin channel $\sigma$ follows from
+Eq.~\eqref{eq:macroscopic_current_density} as the Brillouin-zone-weighted trace
+of $\mathbf P^\sigma_{\mathbf k}(t)\,\mathbf M_{\mathbf k,\alpha}^{\rm raw,\sigma}$.
+The total induced current is the sum of the two spin channels,
+\begin{equation}
+  \Delta J_\alpha(t)
+  =
+  \Delta J_\alpha^\uparrow(t)
+  +
+  \Delta J_\alpha^\downarrow(t),
+  \label{eq:impl_spin_sum_current}
+\end{equation}
+and the spin-channel currents are also used directly for the spin-resolved
+analysis of the NV$^{-}$ center in Sec.~\ref{sec:nv}. Because the applied field
+lowers the symmetry of the crystal, \texttt{RMG} symmetrizes the current only
+with the point-group operations that leave the field direction invariant, so
+that the symmetrization does not cancel the induced current.
+
+%Since the kick contains $\mathbf M^{\rm kin}$, while the current contains
+%$\mathbf M^{\rm raw}$, the linear-response weight of an excitation $n$ is
+%proportional to
+%$\langle0|\hat M^{\rm raw}_\alpha|n\rangle\langle n|\hat M^{\rm kin}_\beta|0\rangle$
+%instead of
+%$\langle0|\hat M^{\rm raw}_\alpha|n\rangle\langle n|\hat M^{\rm raw}_\beta|0\rangle$.
+%The excitation energies, and thus the peak positions, are not affected, because
+%the propagation after the kick uses the full field-free Hamiltonian. The
+%relative intensities are affected, and the difference grows with the
+%nonlocality of the pseudopotentials. 
+Finally, the terms of the current operator
+that depend explicitly on $\vb{A}$, namely the diamagnetic term and the phase
+of the nonlocal pseudopotential, act only during the kick. Their instantaneous
+contribution at $t=0$ is discussed in Appendix~\ref{app:current}.
+
+
+%--------------------------------------------------------------------
+\subsection{Parallel and GPU Implementation}
+\label{sec:implementation-periodic-spin-parallel}
+%--------------------------------------------------------------------
+
+\myblue{[WENCHANG, EMIL check this:]
+The parallel decomposition combines the real-space domain decomposition of
+ground-state \texttt{RMG} with parallelism over $\mathbf k$ points, spin
+channels, and the dense active-space matrices. The $\mathbf k$ points are
+distributed over groups of MPI tasks, each of which stores and propagates the
+active-space matrices of its $\mathbf k$ points, and in spin-polarized
+calculations the two spin channels are handled by separate groups. The density
+and the current are then reduced over the distributed $\mathbf k$ set. Grid
+operations, such as the density reconstruction, the application of the local
+potentials, and the evaluation of matrix elements, are distributed over the
+real-space grid, while the active-space matrices are distributed with ScaLAPACK
+or with a tiled matrix-multiplication scheme. The same implementation runs on
+CPUs and on GPUs, for both real ($\Gamma$-point) and complex orbitals. On GPUs,
+the matrix multiplications of the density reconstruction and of the commutator
+series are performed on the device. Thus, the combination of real-space,
+$\mathbf k$-point, spin, and matrix parallelism with accelerator support makes
+the density-matrix approach applicable to large supercells, including the
+4095-atom NV$^{-}$ calculations of Sec.~\ref{sec:nv}.
+}
+
+
+
+
+
+
