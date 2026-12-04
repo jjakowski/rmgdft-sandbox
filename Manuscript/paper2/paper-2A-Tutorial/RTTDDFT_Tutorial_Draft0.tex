@@ -1,0 +1,261 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% RTTDDFT_Tutorial_Draft0.tex  --  Paper 2A (Advanced Tutorial), DRAFT 0
+%% Split on 2026-12-04 from paper2/clean-combined/RTTDDFT_Combined_Clean.tex
+%% (reviewed clean combined manuscript; parent commit 2a5a123a4, uncommitted).
+%% Build:  make   (see Makefile)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=twocolumn,9pt]{achemso}
+\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=onecolumn]{achemso}
+
+\AtBeginDocument{\singlespacing}
+
+\setkeys{acs}{etalmode=truncate,maxauthors=10}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Packages
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{chemformula}        % \ch{} formula subscripts
+\usepackage[T1]{fontenc}        % modern font encodings
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage{xcolor}
+\usepackage{balance}            % even out references on last page
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+\usepackage{physics}            % \vb{}, \comm{}{}, bra-ket notation
+\usepackage[makeroom]{cancel}
+\usepackage{algorithm}
+\usepackage{algpseudocode}      % loads algorithmicx
+\usepackage{array}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Annotation color commands (consistent with paper 1)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newcommand{\myred}[1]{\textcolor{red}{#1}}
+\newcommand{\myblue}[1]{\textcolor{blue}{#1}}
+\newcommand{\mygrey}[1]{\textcolor{gray}{#1}}
+\newcommand{\mygreen}[1]{\textcolor{green}{#1}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Notation macros (from notation.tex)
+%% Keep this \input here so notation is available to all section files
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{./notation}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Draft-0 review markup
+%%  - Blue author/coauthor comments keep the existing \myblue convention
+%%    (\myblue = \textcolor{blue}; there is no \mycolor macro in this project).
+%%  - \sharedwording{...}: prose that appears verbatim in BOTH Draft-0 papers
+%%    (2A Tutorial and 2B Research). Printed dark green while the switch is on.
+%%  - \workitem{ID}{priority, effort}{text}: visible development task block.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newif\ifshowshared
+\showsharedtrue    % SWITCH: \showsharedfalse prints shared wording in ordinary black
+\definecolor{sharedgreen}{rgb}{0,0.55,0}
+\DeclareRobustCommand{\sharedwording}[1]{%
+  \ifshowshared\textcolor{sharedgreen}{#1}\else#1\fi}
+\newcommand{\workitem}[3]{\par\medskip\noindent
+  \fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+  \textbf{[#1 $\cdot$ #2]}\enspace #3}}\par\medskip}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Authors
+%% NOTE: Author list to be confirmed. Shown here as paper 1 + Jacek
+%% as corresponding. Update when full author list is agreed.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\author{Jacek Jakowski}
+\affiliation{Center For Nanophase Materials Sciences,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+\alsoaffiliation{Computational Sciences and Engineering Division,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+\email{jakowskij@ornl.gov}
+\phone{+1 865 574 6174}
+\altaffiliation{These authors contributed equally to this work}
+
+\author{Wenchang Lu}
+\affiliation{Department of Physics, North Carolina State University,
+  Raleigh, NC 27695-8202, USA}
+\email{wlu2@ncsu.edu}
+\altaffiliation{These authors contributed equally to this work}
+
+\author{Liangbo Liang}
+\affiliation{Center For Nanophase Materials Sciences,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+\altaffiliation{These authors contributed equally to this work}
+
+\author{Emil Briggs}
+\affiliation{Department of Physics, North Carolina State University,
+  Raleigh, NC 27695-8202, USA}
+
+\author{Jerzy Bernholc}
+\affiliation{Department of Physics, North Carolina State University,
+  Raleigh, NC 27695-8202, USA}
+
+\author{Panchapakesan Ganesh}
+\affiliation{Center For Nanophase Materials Sciences,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Title (provisional, Draft 0)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\title{\large
+[DRAFT 0, 2026-12-04]\\
+Optical Response from Real-Time TDDFT in Molecules and Crystals:
+Gauges, Nonlocal Pseudopotentials, and the Macroscopic Current%
+\footnote{Notice of Copyright: This manuscript has been authored by UT-Battelle, LLC, under contract DE-AC05-00OR22725 with the US Department of Energy (DOE). The publisher acknowledges the US government license to provide public access under the DOE Public Access Plan (http://energy.gov/downloads/doe-public-access-plan)
+} }
+
+\abbreviations{DFT, RT-TDDFT}
+\keywords{real-time TDDFT, velocity gauge, length gauge, gauge transformation,
+  nonlocal pseudopotential, current operator, optical conductivity, tutorial}
+
+\begin{document}
+
+\begin{abstract}
+This tutorial derives, within one consistent set of conventions, the working
+equations needed to obtain the linear optical response of a molecule and of a
+crystal from real-time time-dependent density functional theory (RT-TDDFT).
+Starting from minimal coupling, we derive the transformation from the length
+to the velocity gauge, including the two-point gauge phase of the nonlocal
+pseudopotential kernel and the rigid shift of the Bloch wave vector. We then
+summarize density-matrix propagation for collinear spin channels and connect
+the recorded signal, the dipole moment of a finite system or the macroscopic
+current of a periodic one, to the polarizability, conductivity, and dielectric
+function. The charge sign, Gaussian units, the normalization and sign of the
+Fourier transform, and the spectrum of the applied field are kept explicit
+throughout. Two worked examples, benzene and bulk silicon, are outlined as
+finite and periodic checks of the formalism.
+\end{abstract}
+
+\input{sec_intro_tutorial}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Theory}    %------------------------------------------
+\label{sec:methodology}
+
+This section develops the theory of RT-TDDFT for a homogeneous optical
+perturbation. For orientation, we state the working result first. For a
+spatially uniform vector potential $\mathbf A(t)$, the velocity-gauge
+Kohn--Sham Hamiltonian is
+\begin{equation*}
+  \hat H_V(t) = \frac{1}{2m_e}\Big[\hat{\mathbf p} - \frac{q_e}{c}\mathbf A(t)\Big]^2
+              + V_{\mathrm{loc}}[\rho](\mathbf r,t) + \hat V^{V}_{\mathrm{NL}}(t),
+\end{equation*}
+in which the nonlocal pseudopotential carries the two-point gauge phase of
+Eq.~\eqref{eq:VNL_kernel}. For Bloch states, the field enters only as the
+shifted wave vector $\mathbf k_A(t)=\mathbf k-q_e\mathbf A(t)/\hbar c$ of
+Eq.~\eqref{eq:shifted_k}. Section~\ref{sec:velocity_gauge} derives this result,
+Eq.~\eqref{eq:H_VG}, from the length gauge.
+Section~\ref{sec:em-interaction} introduces the electromagnetic potentials, the
+minimal-coupling Hamiltonian, and the gauge choices relevant to different
+probes. \sharedwording{Sections~\ref{sec:density-matrix-propagation}
+and~\ref{sec:collinear-spin-extension} describe the density-matrix propagation
+and its collinear spin extension, and Section~\ref{sec:observables} defines the
+current operator and the} extraction of optical response functions.
+
+The literature on velocity-gauge RT-TDDFT spans solid-state physics, quantum
+chemistry, and optical-response theory. These communities use different
+conventions for the Fourier transform, the sign of the electron charge, 
+the minimal-coupling substitution, and the current operator, and intermediate 
+steps are often omitted. We therefore derive the working equations within a single, 
+consistent set of conventions, keeping intermediate steps and charge signs explicit, 
+to ensure that this section can also serve as a reference for implementation. \sharedwording{Throughout
+Sec.~\ref{sec:methodology} we use the symmetric Fourier-transform convention, 
+with the forward transform  given as} %and inverse transforms given respectively as
+\begin{equation}
+  f(\omega) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}
+              f(t)\,e^{-\imath\omega t}\,dt,
+%  \qquad
+%  f(t) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}
+%         f(\omega)\,e^{+\imath\omega t}\,d\omega ,
+  \label{eq:fourier_convention}
+\end{equation}
+\sharedwording{for which $\mathcal F[df/dt]=\imath\omega f(\omega)$ and
+$\mathcal F[\delta(t)]=1/\sqrt{2\pi}$.
+We use Gaussian units with $\hbar$, $m_e$, $c$, and
+the electron charge $q_e = -e$ kept explicit}. In practical
+codes, Hartree atomic units ($\hbar = m_e = e = 1$) are usually adopted, while
+$c$ remains explicit in the Gaussian form of the electromagnetic coupling.
+
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{sec_em_interaction_blue_review-v3}
+
+\input{sec_theory_gauge}
+
+\input{sec_theory_2_3_density_matrix}
+\input{sec_theory_2_4_collinear_spin}
+
+\input{sec_theory_optical_response_current}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{sec_examples_tutorial}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Practical Summary}
+\label{sec:summary}
+
+The working steps of the formalism can be summarized as follows.
+(i) Choose the gauge from the boundary conditions: the length gauge is natural
+for finite systems, whereas periodic systems require the velocity gauge, in
+which the homogeneous field enters through $\mathbf A(t)$ and the Bloch wave
+vector is shifted rigidly, Eq.~\eqref{eq:shifted_k}.
+(ii) Transform every nonlocal operator with the two-point phase of
+Eq.~\eqref{eq:VNL_general}; transforming only the kinetic term breaks gauge
+invariance.
+(iii) Use the same operator to couple the field and to measure the response:
+to first order, $\hat H_V=\hat H_0-(1/c)\,\mathbf A\cdot\hat{\mathbf I}^{(0)}$,
+Eq.~\eqref{eq:H_linear}, so the nonlocal commutator belongs both to the
+perturbation and to the measured current.
+(iv) Record the dipole moment for a finite system or the macroscopic current
+for a periodic one, and divide by the spectrum of the applied field, not by its
+time envelope; a $\delta$ kick in $\mathbf A$ and a $\delta$ kick in
+$\mathbf E$ are different fields, Eq.~\eqref{eq:E_of_A}.
+(v) Keep the Fourier convention explicit: with the forward exponential
+$e^{-\imath\omega t}$ used here, absorption appears as $\mathrm{Re}\,\sigma>0$
+and $\mathrm{Im}\,\varepsilon<0$, independently of the $1/\sqrt{2\pi}$
+normalization, which only rescales spectra.
+(vi) Check the result: finite systems must give the same spectrum in both
+gauges, insulators must have $\sigma_{\alpha\beta}(0)=0$, and the
+independent-particle limit, Eq.~\eqref{eq:sigma_ipa}, isolates the effect of
+the induced Hartree and exchange--correlation response.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Acknowledgements
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Acknowledgements}
+\label{sec:acknowledgements}
+
+This research was conducted at the Center for Nanophase Materials
+Sciences (CNMS), which is a US Department of Energy, Office of Science
+User Facility at Oak Ridge National Laboratory.
+We acknowledge support by the Laboratory Directed Research and Development Funding,
+Non-Equilibrium And emergent Transients (NEAT) Initiative, Oak Ridge National Laboratory.
+This research used resources of the Oak Ridge Leadership Computing
+Facility at the Oak Ridge National Laboratory, which is supported by
+the Office of Science of the U.S.\ Department of Energy under
+Contract No.\ DE-AC05-00OR22725.
+Computing resources were provided through the ALCC program
+and computational resources of the ACCESS (Advanced Cyberinfrastructure
+Coordination Ecosystem: Services \& Support) program through allocation
+TG-DMR110037.
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Appendices
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\appendix
+\input{appendix_gauge-rules_slimmed}
+\input{appendix_current}
+
+\balance
+\bibliography{references-pap2}
+\balance
+
+\end{document}

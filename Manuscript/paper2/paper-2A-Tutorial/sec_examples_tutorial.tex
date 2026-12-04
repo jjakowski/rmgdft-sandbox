@@ -1,0 +1,93 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% sec_examples_tutorial.tex -- Paper 2A (Tutorial), Section 3 (Draft 0)
+%% Provisional worked examples. Starting paragraphs only; the research
+%% figures (benzene LG/VG, Si vs Octopus) belong to the companion paper 2B.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Worked Examples}
+\label{sec:examples}
+
+The two examples below follow the same four steps: specify the applied field,
+record the observable, convert it into a response function with the Fourier
+convention of Eq.~\eqref{eq:fourier_convention}, and check the result against
+an independent route. They are provisional in this draft; the work items state
+what is needed to complete them.
+
+\subsection{Finite System: Benzene in the Length and Velocity Gauges}
+\label{sec:example-benzene}
+
+\emph{Field.} In the length gauge, a weak electric-field kick
+$\mathbf E(t)=\mathcal E_0\hat{\mathbf e}_\beta\,\delta(t)$ is applied through
+the scalar potential of Eq.~\eqref{eq:EM_dipolar}; its spectrum is flat,
+$E_\beta(\omega)=\mathcal E_0/\sqrt{2\pi}$. In the velocity gauge, the same
+molecule is perturbed through a uniform $\mathbf A(t)$, for example the impulse
+$\mathbf A(t)=\mathcal A_0\hat{\mathbf e}_\beta\,\delta(t)$, whose field
+spectrum grows linearly with $\omega$, Eq.~\eqref{eq:E_of_A}.
+\emph{Observable.} The length-gauge run records the induced dipole moment
+$\Delta\boldsymbol\mu(t)$; the velocity-gauge run records the total current
+$\mathbf I(t)$, which for a finite system equals $d\boldsymbol\mu/dt$ only if the
+current operator contains the nonlocal commutator,
+Eq.~\eqref{eq:formal_charge_current_operator}.
+\emph{Spectrum.} The polarizability is
+$\alpha_{\alpha\beta}(\omega)=\Delta\mu_\alpha(\omega)/E_\beta(\omega)$ in the
+length gauge and
+$\alpha_{\alpha\beta}(\omega)=(c/\omega^{2})\,I_\alpha(\omega)/A_\beta(\omega)$
+in the velocity gauge, the finite-system counterpart of
+Eq.~\eqref{eq:sigma_from_A}. With the forward exponential $e^{-\imath\omega t}$
+used here, the absorption cross section is
+$\sigma_{\rm abs}(\omega)=-(4\pi\omega/c)\,\mathrm{Im}\,\bar\alpha(\omega)$,
+where $\bar\alpha$ is the orientational average.
+\emph{Check.} For a finite system, the two gauges must give the same
+excitation energies, and the same intensities when the velocity-gauge
+perturbation contains the full linear coupling of Eq.~\eqref{eq:H_linear}.
+
+\workitem{A-EXAMPLE-01}{P1, medium}{\emph{Missing:} a reproducible finite
+example with a traced observable. \emph{Why:} it is the finite-system test of
+the gauge transformation and of the nonlocal current.
+\emph{Reuse:} benzene inputs and traces in
+\texttt{\textasciitilde/\allowbreak Development/\allowbreak RMG/\allowbreak Inputs-examples/\allowbreak benzene/\allowbreak\{LG,VG\}}
+(\texttt{input}, \texttt{input.00\_spin0\_dipole.dat},
+\texttt{input.00\_spin0\_current.dat}). \emph{Dependency:} the existing
+velocity-gauge plot script (\texttt{VG/spectra/gnusript}) plots
+$+\mathrm{Im}[\mathrm{FFT}(j)]/\omega^{2}+0.0037/\omega$, whereas the
+companion-paper caption states $-\mathrm{Im}\,\Delta J(\omega)/\omega^{2}$;
+trace the sign, the transform and the added $1/\omega$ term before using the
+trace as teaching evidence. \emph{Done when:} $\alpha(\omega)$ is
+reconstructed from a declared field and dipole (or a consistently signed
+current) with Eq.~\eqref{eq:fourier_convention}, and a sign, units, or gauge
+consistency check is shown.}
+
+\subsection{Periodic System: Bulk Silicon in the Velocity Gauge}
+\label{sec:example-si}
+
+\emph{Field.} A uniform vector potential along a cubic axis, either the step
+$\mathbf A(t)=-c\,\mathbf E_0\Theta(t)$, which gives a flat field spectrum, or
+the impulse $\mathbf A(t)=\mathcal A_0\,\delta(t)$
+(Table~\ref{tab:vg-pulses}).
+\emph{Observable.} The macroscopic charge-current density
+$\mathbf J(t)$ of Eq.~\eqref{eq:macroscopic_current_density}, summed over
+$\mathbf k$ points with normalized weights and divided by the cell volume.
+\emph{Spectrum.} The conductivity follows from
+Eq.~\eqref{eq:sigma_from_A} for the impulse (or from
+$\sigma_{\alpha\beta}=J_\alpha(\omega)/E_\beta(\omega)$ for the step);
+$\mathrm{Re}\,\sigma_{\alpha\alpha}(\omega)$ is the absorptive response, and
+the dielectric function follows from Eq.~\eqref{eq:eps_sigma}.
+\emph{Check.} Silicon is an insulator, so $\sigma_{\alpha\beta}(0)=0$ once the
+instantaneous contribution of Eq.~\eqref{eq:J_inst} is included; the
+independent-particle spectrum, Eq.~\eqref{eq:sigma_ipa}, computed from the same
+ground state, \sharedwording{separates the Kohn--Sham transition structure from the} induced
+Hartree and exchange--correlation response.
+
+\workitem{A-EXAMPLE-02}{P1, medium}{\emph{Missing:} a reproducible periodic
+example in physical units. \emph{Why:} it carries the applied field, the
+macroscopic current, the Fourier convention, and the units through to a bulk
+optical observable. \emph{Reuse:} RMG input and current trace in
+\texttt{\textasciitilde/\allowbreak Development/\allowbreak RMG/\allowbreak Inputs-examples/\allowbreak Si\_bulk}
+(\texttt{input\_Si\_RMG\_WL}, \texttt{input.10\_current.dat\_\allowbreak Si\_RMG\_WL}),
+the \texttt{Octopus} current \texttt{total\_current\_Si\_Octopus}, the
+processing scripts in \texttt{spectra\_Jacek/}, and
+\texttt{input\_Si\_3D-periodic\_Liangbo}. \emph{Dependency:} the field
+history and normalization of the stored trace. A documented model or reference
+example is sufficient if RMG data would delay this paper. \emph{Done when:}
+$\mathrm{Re}\,\sigma(\omega)$ (or $-\mathrm{Im}\,\varepsilon$) is reproduced
+in stated units from a declared field, with the transform convention shown.}

@@ -1,0 +1,68 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% sec_intro_tutorial.tex -- Paper 2A (Tutorial), Section 1 (Draft 0)
+%% New opening; the second and third paragraphs reuse the problem statement
+%% of the comprehensive introduction (clean-combined/sec_intro.tex).
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Introduction}
+\label{sec:intro}
+
+Real-time time-dependent density functional theory (RT-TDDFT) is \sharedwording{widely
+used for simulating electronic dynamics in molecules and materials
+under external perturbations.\cite{tddft-fundamentals,chem-rev-Li,Ullrich-2025-perspective}
+Its applications span a broad range of phenomena, including optical
+spectroscopy,\cite{lopata-2011,raman-govind-2013,Yabana-dichrosim-2011,Rubio-angular-2017,xray-herbert-2023}
+charge transfer and photovoltaics,\cite{review-photovoltaics,chem-rev-Li,lvn-ct-2012}
+nanoplasmonics,\cite{LSPR-review,wong-plasmonic-antennas-2017,tao-2021}
+and spin and magnetization
+dynamics}.\cite{spin-rt-tddft-Li-2014,spin-rt-tddft-Li-2016,LvN-spin-Hod-Scuseria-2015}
+The most common application is the linear optical response: a weak, broadband
+field is applied, a time-dependent observable is recorded, and its Fourier
+transform is converted into a polarizability, a conductivity, or a dielectric
+function. Each step is simple, but the result depends on several conventions
+that are rarely stated together: the sign of the electron charge, the unit
+system, the form of the minimal coupling, the sign of the exponential and the
+normalization of the Fourier transform, and the spectrum of the applied field.
+An inconsistency in any of them changes the sign, the scale, or the frequency
+dependence of the computed spectrum.
+
+The treatment of the field also differs between finite and periodic systems.
+\sharedwording{In finite systems, the \emph{length gauge} (LG), in which a spatially uniform
+electric field couples through the position operator $\hat{\mathbf r}$,
+provides a natural description of the electric-dipole interaction. However,
+enforcing periodic boundary conditions} on \sharedwording{the associated scalar potential
+$\Phi_{\mathrm{ext}}(\mathbf r,t)=-\mathbf E(t)\cdot\mathbf r$
+produces a sawtooth potential with a discontinuity
+at the cell boundary},\cite{Luber-2023-position-operator} and the bulk
+polarization of an extended system requires \sharedwording{the Berry-phase formulation of
+King-Smith and Vanderbilt\cite{KingSmith-Vanderbilt-polarization-1993}
+reviewed by Resta}.\cite{Resta-polarization-1994}
+The \emph{velocity gauge} (VG) instead represents \sharedwording{the applied electric field
+through a spatially uniform, time-dependent vector potential $\mathbf{A}(t)$,
+preserving the lattice periodicity of the Hamiltonian.
+The length- and velocity-gauge formulations are related by a gauge
+transformation of the time-dependent Kohn--Sham equations},\cite{Mattiat-Luber-2022,furche-2001,ding-gauge-2011}
+which \sharedwording{requires careful treatment of the nonlocal part of
+pseudopotentials.\cite{pickard-mauri-2001,starace-1971,starace-1973,Mattiat-Luber-2022}
+The optical response} of a crystal is then \sharedwording{obtained from the induced
+macroscopic current density $\mathbf{J}(t)$} rather than from the dipole moment.
+
+This tutorial derives these steps within a single set of conventions, keeping
+intermediate steps and charge signs explicit, with the homogeneous optical
+limit as the main thread. Section~\ref{sec:methodology} begins with the working
+velocity-gauge Hamiltonian and then derives it: the electromagnetic potentials
+and the gauge choices relevant to different probes
+(Sec.~\ref{sec:em-interaction}), the length-to-velocity-gauge transformation
+including the nonlocal pseudopotential and the Bloch representation
+(Sec.~\ref{sec:velocity_gauge}), density-matrix propagation and its collinear
+spin extension (Secs.~\ref{sec:density-matrix-propagation}
+and~\ref{sec:collinear-spin-extension}), and the current operator and optical
+response functions (Sec.~\ref{sec:observables}).
+Section~\ref{sec:examples} outlines two worked examples, an isolated benzene
+molecule and bulk silicon, that connect the applied field and the recorded
+signal to the spectrum and test the result. Section~\ref{sec:summary}
+collects the practical rules. The rules for transforming operators and the
+contributions to the current operator are given in the appendices. The
+implementation of this formalism in the real-space multigrid code
+\texttt{RMG} and its applications to periodic and spin-polarized systems are
+reported in a companion paper.

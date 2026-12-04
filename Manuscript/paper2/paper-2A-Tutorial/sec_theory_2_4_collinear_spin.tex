@@ -1,0 +1,89 @@
+%--------------------------------------------------------------------
+\subsection{Collinear Spin Extension}
+\label{sec:collinear-spin-extension}
+%--------------------------------------------------------------------
+
+\sharedwording{Here we discuss  the collinear spin-polarized extension of the RT-TDDFT scheme.
+For each $\mathbf k$ point, the one-particle density matrix and Hamiltonian 
+have a block-diagonal spin structure},
+\begin{equation}
+  \begin{aligned}
+  \mathbf P_{\mathbf k}(t)
+  &=
+  \begin{pmatrix}
+    \mathbf P_{\mathbf k}^{\uparrow}(t) & 0 \\
+    0 & \mathbf P_{\mathbf k}^{\downarrow}(t)
+  \end{pmatrix},
+  \\
+  \mathbf H_{\mathbf k}(t)
+  &=
+  \begin{pmatrix}
+    \mathbf H_{\mathbf k}^{\uparrow}(t) & 0 \\
+    0 & \mathbf H_{\mathbf k}^{\downarrow}(t)
+  \end{pmatrix}.
+  \end{aligned}
+  \label{eq:collinear_spin_block_structure}
+\end{equation}
+\sharedwording{where the spin index
+$\sigma\in\{\uparrow,\downarrow\}$ labels two spin channels.
+The two spin channels are propagated as separate density matrices,
+$P_{\mathbf k}^{\uparrow}(t)$ and $P_{\mathbf k}^{\downarrow}(t)$,
+each obeying the Liouville-von Neumann equation Eq.~\eqref{eq:lvn_kspin}.
+The spin-resolved electron densities are reconstructed from
+$\mathbf P_{\mathbf k}^{\sigma}(t)$ as described in
+Sec.~\ref{sec:density-matrix-propagation}.  The total electron density is}
+\begin{equation}
+  \rho(\mathbf r,t)
+  =
+  \rho^{\uparrow}(\mathbf r,t)
+  +
+  \rho^{\downarrow}(\mathbf r,t).
+  \label{eq:total_density_spin}
+\end{equation}
+
+\sharedwording{In the collinear Kohn--Sham Hamiltonian, the local effective potential
+for spin channel $\sigma$ can be written schematically as}
+\begin{equation}
+  \hat V_{\rm loc}^{\sigma}
+  [\rho^\uparrow,\rho^\downarrow](t)
+  =
+  \hat V_{\rm ion}^{\rm loc}
+  +
+  \hat V_{\rm H}[\rho](t)
+  +
+  \hat V_{\rm xc}^{\sigma}
+  [\rho^\uparrow,\rho^\downarrow](t).
+  \label{eq:vloc_collinear_spin}
+\end{equation}
+\sharedwording{The Hartree potential depends on the total electron density
+$\rho=\rho^\uparrow+\rho^\downarrow$, while the exchange-correlation
+potential is spin-channel dependent and is a functional of both spin
+densities.  In the absence of spin-orbit coupling, the nonlocal
+pseudopotential terms considered here are diagonal in the collinear spin
+basis and are treated as described in
+Secs.~\ref{sec:velocity_gauge} and}~\ref{sec:observables}.
+
+\sharedwording{Equation~\eqref{eq:lvn_kspin} therefore represents separate
+propagation within each of the two spin channels, which 
+are coupled  self-consistently through the density-dependent potentials}.
+\begin{equation}
+  \begin{split}
+  \left\{ \mathbf P_{\mathbf k}^{\uparrow}, \mathbf P_{\mathbf k}^{\downarrow} \right\}
+  &\rightarrow \left\{ \rho^\uparrow, \rho^\downarrow \right\}
+  \\
+  &\rightarrow \hat V_{\rm H}[\rho^\uparrow+\rho^\downarrow], \hat V_{\rm xc}^{\sigma}[\rho^\uparrow,\rho^\downarrow]
+  \\
+  &\rightarrow \left\{ \mathbf H_{\mathbf k}^{\uparrow}, \mathbf H_{\mathbf k}^{\downarrow} \right\}.
+  \end{split}
+  \label{eq:collinear_spin_coupling_cycle}
+\end{equation}
+
+\sharedwording{The present formulation does not include off-diagonal spin coherences,
+transverse spin dynamics, general two-component spinors, noncollinear
+magnetization dynamics, or spin-orbit-induced spin mixing.  Such
+extensions require a spinor Hamiltonian with off-diagonal spin blocks
+and lie outside the collinear spin-polarized RT-TDDFT framework used in
+this manuscript.  This spin-resolved collinear formulation provides the
+theoretical basis for analyzing the spin-up and spin-down optical
+channels of} spin-polarized systems.
+
