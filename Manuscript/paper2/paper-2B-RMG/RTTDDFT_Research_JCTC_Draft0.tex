@@ -1,0 +1,309 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% RTTDDFT_Research_JCTC_Draft0.tex -- Paper 2B (original research, JCTC), DRAFT 0
+%% Split on 2026-12-04 from paper2/clean-combined/RTTDDFT_Combined_Clean.tex
+%% (reviewed clean combined manuscript; parent commit 2a5a123a4, uncommitted).
+%% Build:  make   (see Makefile)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=twocolumn,9pt]{achemso}
+\documentclass[journal=jctcce,manuscript=article,etalmode=truncate,maxauthors=10,layout=onecolumn]{achemso}
+
+\AtBeginDocument{\singlespacing}
+
+\setkeys{acs}{etalmode=truncate,maxauthors=10}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Packages
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{chemformula}        % \ch{} formula subscripts
+\usepackage[T1]{fontenc}        % modern font encodings
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{wrapfig}
+\usepackage{xcolor}
+\usepackage{balance}            % even out references on last page
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+\usepackage{physics}            % \vb{}, \comm{}{}, bra-ket notation
+\usepackage[makeroom]{cancel}
+\usepackage{algorithm}
+\usepackage{algpseudocode}      % loads algorithmicx
+\usepackage{array}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Annotation color commands (consistent with paper 1)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newcommand{\myred}[1]{\textcolor{red}{#1}}
+\newcommand{\myblue}[1]{\textcolor{blue}{#1}}
+\newcommand{\mygrey}[1]{\textcolor{gray}{#1}}
+\newcommand{\mygreen}[1]{\textcolor{green}{#1}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Notation macros (from notation.tex)
+%% Keep this \input here so notation is available to all section files
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{./notation}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Draft-0 review markup
+%%  - Blue author/coauthor comments keep the existing \myblue convention
+%%    (\myblue = \textcolor{blue}; there is no \mycolor macro in this project).
+%%  - \sharedwording{...}: prose that appears verbatim in BOTH Draft-0 papers
+%%    (2A Tutorial and 2B Research). Printed dark green while the switch is on.
+%%  - \workitem{ID}{priority, effort}{text}: visible development task block.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newif\ifshowshared
+\showsharedtrue    % SWITCH: \showsharedfalse prints shared wording in ordinary black
+\definecolor{sharedgreen}{rgb}{0,0.55,0}
+\DeclareRobustCommand{\sharedwording}[1]{%
+  \ifshowshared\textcolor{sharedgreen}{#1}\else#1\fi}
+\newcommand{\workitem}[3]{\par\medskip\noindent
+  \fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+  \textbf{[#1 $\cdot$ #2]}\enspace #3}}\par\medskip}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Authors
+%% NOTE: Author list to be confirmed. Shown here as paper 1 + Jacek
+%% as corresponding. Update when full author list is agreed.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\author{Jacek Jakowski}
+\affiliation{Center For Nanophase Materials Sciences,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+\alsoaffiliation{Computational Sciences and Engineering Division,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+\email{jakowskij@ornl.gov}
+\phone{+1 865 574 6174}
+\altaffiliation{These authors contributed equally to this work}
+
+\author{Wenchang Lu}
+\affiliation{Department of Physics, North Carolina State University,
+  Raleigh, NC 27695-8202, USA}
+\email{wlu2@ncsu.edu}
+\altaffiliation{These authors contributed equally to this work}
+
+\author{Liangbo Liang}
+\affiliation{Center For Nanophase Materials Sciences,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+\altaffiliation{These authors contributed equally to this work}
+
+\author{Emil Briggs}
+\affiliation{Department of Physics, North Carolina State University,
+  Raleigh, NC 27695-8202, USA}
+
+\author{Jerzy Bernholc}
+\affiliation{Department of Physics, North Carolina State University,
+  Raleigh, NC 27695-8202, USA}
+
+\author{Panchapakesan Ganesh}
+\affiliation{Center For Nanophase Materials Sciences,
+  Oak Ridge National Laboratory, Oak Ridge, TN 37831, USA}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Title (existing, provisional)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\title{\large
+[DRAFT 0, 2026-12-04]\\
+From Crystals to Quantum Defects: Scalable Real-Time TDDFT
+for Periodic and Spin-Polarized Materials%
+\footnote{Notice of Copyright: This manuscript has been authored by UT-Battelle, LLC, under contract DE-AC05-00OR22725 with the US Department of Energy (DOE). The publisher acknowledges the US government license to provide public access under the DOE Public Access Plan (http://energy.gov/downloads/doe-public-access-plan)
+} }
+
+\abbreviations{DFT, RT-TDDFT, RMG}
+\keywords{density functional theory, real-time TDDFT, periodic systems,
+  velocity gauge, current operator, spin polarization, optical conductivity,
+  NV center, real-space multigrid}
+
+\begin{document}
+
+\begin{abstract}
+We present an implementation and application of periodic real-time
+time-dependent density functional theory (RT-TDDFT) for collinear
+spin-polarized systems in the real-space multigrid code \texttt{RMG}.
+The implementation propagates active-space density matrices in the velocity
+gauge, evaluates the macroscopic current with an operator that includes the
+nonlocal pseudopotential contribution, and combines real-space domain
+decomposition with $\mathbf{k}$-point, spin-channel, and distributed-matrix
+parallelism. Optical spectra of a one-dimensional periodic hydrogen-dimer
+model, monolayer hBN, and bulk Si reproduce the principal spectral features of
+independent \texttt{Octopus} calculations, and a spin-polarized \ch{CrI3}
+calculation provides a provisional test of the spin-resolved workflow.
+As a large-scale demonstration, we investigate negatively charged
+nitrogen-vacancy (NV$^-$) centers in diamond, up to a single defect in a
+4096-site diamond framework containing 4095 atoms.
+The calculations reproduce the polarization selection behavior and
+minority-spin character of the defect-associated optical response, show its
+dependence on the propagated active space and on defect concentration, and
+show how local spin selectivity maps onto global collinear spin channels for
+different magnetic configurations. The present preparation step omits the
+nonlocal contribution to the perturbation; its effect on relative intensities
+remains to be quantified.
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Section files
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{sec_intro}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Methodology & implementation
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Methodology}    %------------------------------------------
+\label{sec:methodology}
+
+This section summarizes the working equations of periodic RT-TDDFT for a
+homogeneous optical perturbation. Section~\ref{sec:velocity_gauge} gives the
+velocity-gauge Kohn--Sham Hamiltonian, its approximations, and the linear
+coupling, including the nonlocal pseudopotential term.
+\sharedwording{Sections~\ref{sec:density-matrix-propagation}
+and~\ref{sec:collinear-spin-extension} describe the density-matrix
+propagation and its collinear spin extension, and
+Section~\ref{sec:observables} defines the current operator and the} response
+functions used for the spectra. The present model treats the homogeneous
+($\mathbf q\to0$) optical limit with fixed nuclei, norm-conserving
+pseudopotentials, a scalar adiabatic semilocal exchange--correlation
+potential, and collinear spin without spin--orbit coupling.
+
+The working equations are stated below in the conventions of the companion
+tutorial paper, where they are derived with intermediate steps and charge
+signs kept explicit. \sharedwording{Throughout
+Sec.~\ref{sec:methodology} we use the symmetric Fourier-transform convention, 
+with the forward transform  given as} %and inverse transforms given respectively as
+\begin{equation}
+  f(\omega) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}
+              f(t)\,e^{-\imath\omega t}\,dt,
+%  \qquad
+%  f(t) = \frac{1}{\sqrt{2\pi}}\int_{-\infty}^{\infty}
+%         f(\omega)\,e^{+\imath\omega t}\,d\omega ,
+  \label{eq:fourier_convention}
+\end{equation}
+\sharedwording{for which $\mathcal F[df/dt]=\imath\omega f(\omega)$ and
+$\mathcal F[\delta(t)]=1/\sqrt{2\pi}$.
+We use Gaussian units with $\hbar$, $m_e$, $c$, and
+the electron charge $q_e = -e$ kept explicit}. Atomic units
+($\hbar = m_e = e = 1$) are adopted in Sec.~\ref{sec:implementation} for the
+equations as implemented in RMG. %, where $c$ remains explicit.
+
+
+
+
+\input{sec_theory_working}
+
+\input{sec_theory_2_3_density_matrix}
+\input{sec_theory_2_4_collinear_spin}
+
+\input{sec_theory_optical_response_current}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Implementation} %------------------------------------------
+\label{sec:implementation}
+
+\input{sec_implementation_new}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Simulations
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\input{sec_benchmarks}
+
+\input{sec_benchmarks-nv-center}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Summary and Outlook
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Summary and Outlook}
+\label{sec:summary}
+
+This work establishes a periodic and collinear spin-polarized extension
+of the \texttt{RMG} RT-TDDFT framework previously developed
+for finite systems.\cite{jakowski-rmg-tddft-2025}  The formulation
+treats homogeneous optical response in the long-wavelength
+$\mathbf q\rightarrow0$ limit using a current-based velocity-gauge
+description under periodic boundary conditions.  Within this framework,
+the response is resolved by Bloch wave vector and collinear spin
+channel, the current operator includes the contribution from
+norm-conserving nonlocal pseudopotentials, and the time evolution is
+performed by finite active-space density-matrix propagation.  The
+implementation combines real-space multigrid domain decomposition with
+k-point, spin-channel, and distributed-matrix parallelism; its largest
+calculation reported here contains 4095 atoms, while parallel efficiency and
+cost scaling remain to be quantified.
+The spectra reported in the present workflow are interpreted as optical
+or absorption-like spectra in arbitrary units.
+
+Comparisons with independent \texttt{Octopus} RT-TDDFT calculations for a
+one-dimensional periodic hydrogen-dimer reference, pristine monolayer hBN,
+and bulk Si show that RMG reproduces the principal spectral features,
+including major peak positions, dominant spectral structures, and overall
+spectral envelopes.  These comparisons validate the periodic propagation,
+current-response, and k-point workflows at a comparable semilocal-DFT level.
+The spin-polarized \ch{CrI3} calculation exercises the collinear
+spin-polarized workflow; it will count as an independent benchmark once the
+provenance of its reference curve is confirmed.  None of these comparisons
+tests absolute optical intensity, quantitatively normalized conductivity, or
+many-body excitonic and spin-orbit effects beyond the present semilocal,
+collinear treatment.
+
+The NV$^{-}$ center in diamond provides the principal large-scale
+scientific demonstration.  The calculations reproduce the expected
+polarization selection behavior of the defect-associated optical
+response: the feature near the experimental 1.945 eV ZPL reference is
+strongly activated for transverse polarization and suppressed for
+polarization parallel to the defect axis; the calculated feature is a
+fixed-ion response and is not itself a zero-phonon line.  The spin-resolved
+spectra identify the corresponding response with the local minority-spin
+optical channel in the global collinear spin representation, without
+invoking spin-flip or noncollinear dynamics.  Active-space tests show
+that both the propagated virtual manifold and the retained occupied
+manifold measurably affect the defect-associated feature.
+For 64, 8, and 1 NV$^{-}$ centers in a common 4096-site diamond framework,
+the spectra evolve from a fragmented high-concentration response toward a
+simpler single-defect response as the NV--NV separation increases, and
+comparison with independent-particle \texttt{LOPTICS} spectra \sharedwording{separates the
+Kohn--Sham transition structure from the} self-consistent response.  The
+FM/G-AFM calculations show qualitatively how the same local minority-spin
+selection rule maps onto global spin channels in distinct collinear magnetic
+configurations.
+
+Pending validation concerns the preparation step and the intensities: the
+present kick omits the nonlocal contribution to the linear coupling, so peak
+positions are unaffected but relative intensities, including the FM/G-AFM
+spin weights, remain to be checked against a consistent drive.  Natural
+extensions include finite-$\mathbf q$ and spatially structured
+perturbations,\cite{JCTC-2020-ebeam,tao-2021} moving charged
+projectiles and electronic stopping,\cite{theo-comp-chem-DBL-2022}
+Ehrenfest-type electron-ion dynamics,\cite{Garashchuk-Jakowski-Rassolov-2026}
+and noncollinear spin propagation with spin-orbit coupling.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Acknowledgements
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Acknowledgements}
+\label{sec:acknowledgements}
+
+This research was conducted at the Center for Nanophase Materials
+Sciences (CNMS), which is a US Department of Energy, Office of Science
+User Facility at Oak Ridge National Laboratory.
+We acknowledge support by the Laboratory Directed Research and Development Funding,
+Non-Equilibrium And emergent Transients (NEAT) Initiative, Oak Ridge National Laboratory.
+This research used resources of the Oak Ridge Leadership Computing
+Facility at the Oak Ridge National Laboratory, which is supported by
+the Office of Science of the U.S.\ Department of Energy under
+Contract No.\ DE-AC05-00OR22725.
+Computing resources were provided through the ALCC program
+and computational resources of the ACCESS (Advanced Cyberinfrastructure
+Coordination Ecosystem: Services \& Support) program through allocation
+TG-DMR110037.
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Appendix (methods)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\appendix
+\input{appendix_current}
+
+\balance
+\bibliography{references-pap2}
+\balance
+
+\end{document}

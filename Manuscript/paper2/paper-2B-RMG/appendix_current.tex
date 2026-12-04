@@ -1,0 +1,162 @@
+%====================================================================
+\section{Charge-current operator with nonlocal pseudopotentials}
+\label{app:current}
+%====================================================================
+% Only if equations in the existing appendices are not yet numbered (B1), (B2), ...:
+% \setcounter{equation}{0}
+% \renewcommand{\theequation}{\thesection\arabic{equation}}
+
+\myblue{[WENCHANG and JERRY, please check
+Secs.~\ref{app:current_bloch} and \ref{app:current_grid}.]}
+
+\sharedwording{In this appendix, we discuss the individual contributions to the
+charge-current operator in Eq.~\eqref{eq:formal_charge_current_operator}, and
+give the explicit matrix elements used to evaluate the current in
+Eq}.~\eqref{eq:macroscopic_current_density}.
+
+%--------------------------------------------------------------------
+\subsection{Paramagnetic, diamagnetic, and nonlocal contributions}
+\label{app:current_contributions}
+%--------------------------------------------------------------------
+
+\sharedwording{The current operator in Eq.~\eqref{eq:formal_charge_current_operator}
+contains three contributions, which depend on the vector potential in
+different ways. The \emph{paramagnetic} term,
+$\hat I^{\rm para}_\alpha=q_e\hat p_\alpha/m_e$, contains no explicit vector
+potential. The \emph{diamagnetic} term,
+$I^{\rm dia}_\alpha=-q_e^{2}A_\alpha(t)/(m_ec)$, is proportional to the identity
+operator and describes the rigid acceleration of all electrons by the
+instantaneous vector potential. The splitting of the mechanical momentum into
+these two terms is gauge dependent. When the matrix elements of
+$\hat p_\alpha$ are evaluated with the velocity-gauge orbitals, which carry the
+phase $\hat U_\chi$ of Eq.~\eqref{eq:U_final}, they contain the shift
+$(q_e/c)\nabla\chi(t)$ (Sec.~\ref{sec:velocity_gauge}). This shift cancels the
+explicit dependence of $I^{\rm dia}_\alpha$ on the gauge function, so that only
+the total mechanical momentum is gauge invariant. The \emph{nonlocal} term,
+$\hat I^{\rm nl}_\alpha=q_e(\imath/\hbar)[\hat V_{\rm NL}^{V}(t),\hat r_\alpha]$,
+depends on the vector potential only through the gauge phase of the
+transformed pseudopotential, Eq}.~\eqref{eq:VNL_kernel},
+\begin{equation}
+  \left[\hat V_{\rm NL}^{V}(t),\hat r_\alpha\right]
+  = \hat U_\chi\left[\hat V_{\rm NL},\hat r_\alpha\right]\hat U_\chi^{\dagger}.
+  \label{eq:NL_comm_exact}
+\end{equation}
+\sharedwording{Since the transformed density matrix carries the same phase, the trace in
+Eq.~\eqref{eq:macroscopic_current_density} is gauge invariant. The same
+nonlocal commutator also appears when the velocity-gauge Hamiltonian is
+expanded to first order in the homogeneous vector potential. Using
+$\hat U_\chi(t)=\exp\!\left[\frac{\imath q_e}{\hbar c}\,\mathbf r\cdot\mathbf A(t)\right]$,
+one obtains}
+\begin{equation}
+  \hat V_{\rm NL}^{V}(t)
+  = \hat V_{\rm NL} + \frac{\imath q_e}{\hbar c} \sum_\alpha A_\alpha(t) \left[ \hat r_\alpha,\hat V_{\rm NL} \right] + {\cal O}(A^2).
+  \label{eq:nlpp_gauge_transform_linear}
+\end{equation}
+\sharedwording{For $\mathbf A=0$, the diamagnetic term and the gauge phase vanish, but the
+nonlocal commutator remains, giving the field-free current operator}
+\begin{equation}
+  \hat I_{\alpha}^{(0)}
+  = \frac{q_e}{m_e}\hat p_\alpha
+  + q_e\frac{\imath}{\hbar}\left[\hat V_{\rm NL},\hat r_\alpha\right].
+  \label{eq:zero_field_current_operator}
+\end{equation}
+
+\sharedwording{In the linear regime, the resonant structure of $\sigma_{\alpha\beta}(\omega)$
+arises from the trace of the propagated density matrix with
+$\hat I^{(0)}_\alpha$, including its nonlocal part. To first order in the
+vector potential, the explicitly field-dependent terms contribute}
+\begin{equation}
+  J^{\rm inst}_\alpha(t)=\frac{1}{V_{\rm cell}}\sum_{\sigma,\mathbf k}w_{\mathbf k}\,
+  {\rm Tr}\!\left[\mathbf P^{\sigma}_{\mathbf k}(0)\,
+  \frac{\partial\mathbf I^{\sigma}_{\mathbf k,\alpha}}{\partial A_\beta}\right]A_\beta(t),
+  \label{eq:J_inst}
+\end{equation}
+\sharedwording{where $\mathbf P^{\sigma}_{\mathbf k}(0)$ is the ground-state density matrix.
+This contribution follows $\mathbf A(t)$ without delay. Combined with
+Eq.~\eqref{eq:E_of_A}, it gives a purely imaginary term in
+$\sigma_{\alpha\beta}(\omega)$, proportional to $\omega^{-1}$, which does not
+change the absorption spectrum but is needed for
+$\mathrm{Re}\,\varepsilon_{\alpha\beta}(\omega)$. Its kinetic part is
+$-q_e^{2}N_eA_\alpha(t)/(m_ecV_{\rm cell})$, where $N_e$ is the number of
+valence electrons in the cell, including those in frozen states. Its nonlocal
+part is obtained with
+$\partial\hat I^{\rm nl}_\alpha/\partial A_\beta
+=-(q_e^{2}/\hbar^{2}c)\,[\hat r_\beta,[\hat V_{\rm NL},\hat r_\alpha]]$.
+For an insulator, the instantaneous and resonant contributions cancel for
+$\omega\to0$, so that $\sigma_{\alpha\beta}(0)=0$, i.e., there is no Drude
+weight. For the impulsive vector potential, $J^{\rm inst}_\alpha(t)$ is
+proportional to $\delta(t)$. For an insulator, its weight can be obtained from
+the condition $J_\alpha(\omega=0)=0$, i.e., that the time integral of the total
+current vanishes, because the time integral of the field
+$\mathbf E(t)\propto\delta'(t)$ is zero}.
+
+%--------------------------------------------------------------------
+\subsection{Matrix elements in the Bloch representation}
+\label{app:current_bloch}
+%--------------------------------------------------------------------
+
+\sharedwording{For a separable norm-conserving pseudopotential},\cite{kleinman-bylander-1982}
+\begin{equation}
+  \hat V_{\rm NL} = \sum_{I}\sum_{ij} |\beta_{Ii}\rangle D_{I,ij} \langle\beta_{Ij}|,
+  \label{eq:separable_nlpp}
+\end{equation}
+\sharedwording{where $\beta_{Ii}$ are the projectors centered on atom $I$ and $D_{I,ij}$ are
+the corresponding coefficients, the coordinate-space matrix element of the
+commutator can be written as}
+\begin{equation}
+  \langle\mathbf r| \left[ \hat r_\alpha,\hat V_{\rm NL} \right] |\mathbf r'\rangle
+  = (r_\alpha-r'_\alpha) V_{\rm NL}(\mathbf r,\mathbf r').
+  \label{eq:nlpp_commutator_coordinate}
+\end{equation}
+\sharedwording{For a Bloch state, $\Psi_{n\mathbf k}=e^{\imath\mathbf k\cdot\mathbf r} u_{n\mathbf k}$,
+the canonical momentum acting on the cell-periodic part becomes
+$-\imath\hbar\nabla+\hbar\mathbf k$, and the nonlocal pseudopotential operator at
+fixed $\mathbf k$ is}
+\begin{equation}
+  \hat V_{{\rm NL},\mathbf k}
+  = e^{-\imath\mathbf k\cdot\mathbf r} \hat V_{\rm NL} e^{\imath\mathbf k\cdot\mathbf r}.
+  \label{eq:nlpp_bloch_transform}
+\end{equation}
+\sharedwording{The matrix elements of the field-free current operator between the
+cell-periodic orbitals are therefore}
+\begin{align}
+  I_{ab,\mathbf k,\alpha}^{(0),\sigma}
+  &=
+  \frac{q_e}{m_e} \left\langle u_{a\mathbf k}^{\sigma} \left| -\imath\hbar\nabla_\alpha+\hbar k_\alpha \right| u_{b\mathbf k}^{\sigma} \right\rangle_{\rm cell}
+  \nonumber\\
+  &\quad
+  + \frac{q_e}{\imath\hbar} \left\langle u_{a\mathbf k}^{\sigma} \left|
+	\left[ \hat r_\alpha,\hat V_{{\rm NL},\mathbf k} \right] \right| u_{b\mathbf k}^{\sigma}
+  \right\rangle_{\rm cell},
+  \label{eq:bloch_current_matrix}
+\end{align}
+\sharedwording{which, together with Eq.~\eqref{eq:macroscopic_current_density}, define the}
+current evaluated in this work.
+
+%--------------------------------------------------------------------
+\subsection{Evaluation on the real-space grid}
+\label{app:current_grid}
+%--------------------------------------------------------------------
+
+Inserting Eq.~\eqref{eq:separable_nlpp} into the commutator, and noting that
+the position of atom $I$ cancels between the two terms, gives
+\begin{equation}
+  \begin{split}
+  \left[\hat r_\alpha,\hat V_{{\rm NL},\mathbf k}\right]
+  =\sum_{I}\sum_{ij}\Big(&|d_\alpha\beta_{Ii,\mathbf k}\rangle D_{I,ij}\langle\beta_{Ij,\mathbf k}|
+  \\
+  &{}-|\beta_{Ii,\mathbf k}\rangle D_{I,ij}\langle d_\alpha\beta_{Ij,\mathbf k}|\Big),
+  \end{split}
+  \label{eq:nlpp_commutator_projectors}
+\end{equation}
+where $\mathbf d=\mathbf r-\mathbf R_I$ is the displacement from atom $I$ and
+$\beta_{Ii,\mathbf k}(\mathbf r)=e^{-\imath\mathbf k\cdot\mathbf d}\beta_{Ii}(\mathbf r)$.
+Only localized, atom-centered functions enter, so the commutator is well
+defined under periodic boundary conditions. With the overlaps
+$B_{Ii,a}=\langle\beta_{Ii,\mathbf k}|u_{a\mathbf k}\rangle$ and
+$C^{\alpha}_{Ii,a}=\langle d_\alpha\beta_{Ii,\mathbf k}|u_{a\mathbf k}\rangle$,
+the matrix of the commutator is
+$\mathbf C^{\alpha\dagger}\mathbf D\mathbf B-\mathbf B^{\dagger}\mathbf D\mathbf C^{\alpha}$.
+In \texttt{RMG}, the functions $d_\alpha\beta_{Ii,\mathbf k}$ are constructed
+in reciprocal space for each species and $k$-point and translated to the atomic
+positions, using the same routines as for the stress tensor.

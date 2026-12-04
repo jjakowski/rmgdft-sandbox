@@ -1,0 +1,145 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% sec_theory_working.tex -- Paper 2B (Research/JCTC), Sec. 2.1 (Draft 0)
+%% Working velocity-gauge Hamiltonian and approximations. Replaces the long
+%% derivations of clean-combined Secs. 2.1-2.2 (now in companion paper 2A);
+%% equations and labels are taken from those sections.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Velocity-Gauge Kohn--Sham Hamiltonian}
+\label{sec:velocity_gauge}
+
+\sharedwording{Within the electric-dipole (long-wavelength) approximation, a spatially
+uniform external electric field $\vb{E}_\mathrm{ext}(t)$ can be represented}
+either in the length gauge, by the scalar potential
+$\Phi_L(\vb r,t)=-\vb E_{\rm ext}(t)\cdot\vb r$ with $\vb A_L=0$, or in the
+velocity gauge, by a spatially uniform vector potential,
+\begin{equation}
+  \begin{gathered}
+  \vb{A}_V(\vb{r},t) = \vb{A}(t), \qquad
+  \Phi_V(\vb{r},t) = 0,
+  \\
+  \vb{E}_\mathrm{ext}(t) = -\frac{1}{c}\frac{d\vb{A}(t)}{dt}.
+  \end{gathered}
+  \label{eq:VG_potentials}
+\end{equation}
+The scalar potential $\Phi_L$ is not lattice periodic, whereas the
+velocity-gauge Hamiltonian contains only the uniform $\vb A(t)$ and remains
+lattice periodic. The two representations are connected by the gauge
+transformation with $\chi(\vb r,t)=\vb r\cdot\vb A(t)$, under which the
+Kohn--Sham orbitals acquire the phase
+\begin{equation}
+  \hat U_\chi(t) = \exp\!\Big[\frac{\imath q_e}{\hbar c}\,\chi(\vb r,t)\Big],
+  \label{eq:U_final}
+\end{equation}
+where $q_e=-e$, with $e>0$, is the electron charge. The derivation of the
+transformation, in Gaussian units with $\hbar$, $m_e$, $e$, and $c$ kept
+explicit, is given in the companion tutorial paper and in
+Refs.~\citenum{GoeppertMayer-1931,Mattiat-Luber-2022}.
+
+The resulting time-dependent Kohn--Sham Hamiltonian in the velocity gauge is
+\begin{equation}
+  \hat H_V(t) = \frac{1}{2m_e}\Big[\vb{\hat p} - \frac{q_e}{c}\vb A(t)\Big]^2
+              + V_{\mathrm{loc}}[\rho](\vb r,t) + \hat V^{V}_{\mathrm{NL}}(t) ,
+  \label{eq:H_VG}
+\end{equation}
+where $\vb{\hat p}=-\imath\hbar\nabla$ is the canonical momentum,
+\begin{equation}
+  \hat{\boldsymbol{\pi}} = \vb{\hat p} - \frac{q_e}{c}\,\vb A
+  \label{eq:kinetic_momentum}
+\end{equation}
+is the kinetic (mechanical) momentum, and $V_{\mathrm{loc}}$ contains the
+local ionic, Hartree, and exchange--correlation potentials. Because the
+nonlocal pseudopotential is an integral operator, its kernel acquires a
+two-point gauge phase,
+\begin{equation}
+  V^{V}_{\mathrm{NL}}(\vb r,\vb r';t)
+  = \exp\!\left[\frac{\imath q_e}{\hbar c}\,\vb A(t)\cdot(\vb r-\vb r')\right]
+    V_{\mathrm{NL}}(\vb r,\vb r') ,
+  \label{eq:VNL_kernel}
+\end{equation}
+which to first order in $\vb A$ is
+\begin{equation}
+  \hat V^{V}_{\mathrm{NL}}(t)
+  = \hat V_{\mathrm{NL}}
+  + \frac{\imath q_e}{\hbar c}\,\vb A(t)\cdot[\vb{\hat r},\hat V_{\mathrm{NL}}]
+  + \mathcal{O}(A^2).
+  \label{eq:VNL_linear}
+\end{equation}
+Transforming the kinetic term alone, without the phase of
+Eq.~\eqref{eq:VNL_kernel}, breaks gauge
+invariance.\cite{IsmailBeigi-2001-EM,pickard-mauri-2001,Mattiat-Luber-2022}
+
+\myblue{ [JERRY or WENCHANG, please check this:]
+Since every term in Eq.~\eqref{eq:H_VG} is lattice periodic, the VG orbitals
+can be written in Bloch form,
+$\Psi_{n\vb k}(\vb r,t) = e^{\imath\vb k\cdot\vb r}u_{n\vb k}(\vb r,t)$, and the
+cell-periodic functions obey
+\begin{equation}
+  \begin{split}
+  \imath\hbar\,\partial_t u_{n\vb k}
+    = \biggl\{&\frac{1}{2m_e}\Big[-\imath\hbar\nabla + \hbar\vb k
+          - \frac{q_e}{c}\vb A(t)\Big]^2
+    \\
+    &{}+ V_{\mathrm{loc}}[\rho] + \hat V^{V}_{\mathrm{NL},\vb k}(t)\biggr\}u_{n\vb k},
+  \end{split}
+  \label{eq:VG_bloch}
+\end{equation}
+with
+$\hat V^{V}_{\mathrm{NL},\vb k}
+ = e^{-\imath\vb k\cdot\vb r}\,\hat V^{V}_{\mathrm{NL}}\,e^{\imath\vb k\cdot\vb r}$.
+ Both the kinetic and the nonlocal terms depend on $\vb k$ and $\vb A(t)$ only
+ through the shifted wave vector
+ \begin{equation}
+	   \vb k_A(t) = \vb k - \frac{q_e}{\hbar c}\,\vb A(t),
+	     \qquad
+	       \hat H^{V}_{\vb k}(t) = \hat H_{\vb k_A(t)}[\rho],
+	         \label{eq:shifted_k}
+ \end{equation}
+ where $\hat H_{\vb k}[\rho]$  denotes the zero-external-field Bloch Hamiltonian
+ evaluated at the instantaneous density.  For the nonlocal term this follows from
+$e^{-\imath\vb k\cdot\vb r}\hat U_\chi = e^{-\imath\vb k_A(t)\cdot\vb r}$, so that
+ $\hat V^{V}_{\mathrm{NL},\vb k} = \hat V_{\mathrm{NL},\vb k_A(t)}$.
+The homogeneous field thus enters as a rigid shift of the wave-vector  in the Bloch Hamiltonian, as
+$\vb k_A(t) = \vb k + e\vb A(t)/(\hbar c)$ for electron.
+ This permits propagation at fixed $\vb k$, with the nonlocal projectors
+ evaluated at the shifted wave vector.
+  Because a spatially homogeneous $\mathbf A(t)$ preserves lattice translational symmetry,
+different Bloch labels $\mathbf k$ remain uncoupled and can be propagated independently.
+}
+
+\paragraph{Consistent linear drive.}
+Expanding Eq.~\eqref{eq:H_VG} to first order in $\vb A$ gives
+\begin{equation}
+  \hat H_V(t) = \hat H_0 - \frac{1}{c}\,\vb A(t)\cdot\vb{\hat I}^{(0)}
+  + \mathcal O(A^2),
+  \label{eq:H_linear}
+\end{equation}
+\sharedwording{where $\hat H_0$ is the field-free Kohn--Sham Hamiltonian and
+$\vb{\hat I}^{(0)}$ is the field-free} charge-current operator,
+Eq.~\eqref{eq:zero_field_current_operator}. A consistent linear drive
+therefore contains both the kinetic term, $-(q_e/m_ec)\,\vb A\cdot\vb{\hat p}$,
+and the nonlocal term of Eq.~\eqref{eq:VNL_linear},
+$(\imath q_e/\hbar c)\,\vb A\cdot[\vb{\hat r},\hat V_{\rm NL}]$, and the
+operator that couples the field is the same operator that measures the current.
+In the implementation examined here (Sec.~\ref{sec:implementation-perturbation-current}
+and Algorithm~\ref{alg:tddft-periodic}), the preparation (kick) contains only
+the kinetic term, whereas the measurement uses the full field-free current
+operator, including the nonlocal commutator.
+
+\workitem{B-VNL-01}{P0 for corrected-method claims, large}{%
+\emph{Missing:} a clear separation of three cases: the ideal linear drive of
+Eq.~\eqref{eq:H_linear}; the kinetic-only kick followed by the
+nonlocal-corrected current in the examined source revision; and the version
+used for each plotted run, where known. \emph{Why:} the drive determines the
+relative intensities (not the excitation energies) of all spectra in
+Secs.~\ref{sec:results} and \ref{sec:nv}; the size of the legacy-drive effect
+on intensities is open. \emph{Reuse:} Algorithm~\ref{alg:tddft-periodic},
+Sec.~\ref{sec:implementation-perturbation-current}, \texttt{RmgTddft.cpp}
+(upstream). \emph{Dependency:} committed code, executable, and run records.
+The first-midpoint-step argument in the cleanup notes ($\kappa$ added to
+$\mathbf H(0)$ and $\mathbf H(-\Delta t)$ only) does not settle the full
+accepted pulse. \emph{Done when:} the linear nonlocal coupling is implemented
+and independently checked; the first two accepted steps, the corrector
+history, and the $\kappa\to\vb A$ mapping of the production version are
+verified before a pulse area is assigned; and original and corrected
+preparations are compared on a controlled case.}

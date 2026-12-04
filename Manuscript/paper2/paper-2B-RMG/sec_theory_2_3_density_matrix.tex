@@ -1,0 +1,188 @@
+%--------------------------------------------------------------------
+\subsection{Density-Matrix Time Propagation}
+\label{sec:density-matrix-propagation}
+%--------------------------------------------------------------------
+
+The time propagation used in this work builds on \sharedwording{the Liouville-von
+Neumann density-matrix propagation framework introduced in earlier
+work\cite{lvnmd} and} on the finite-system \texttt{RMG} RT-TDDFT
+implementation developed in our previous
+work,\cite{jakowski-rmg-tddft-2025} \sharedwording{with the extension that the
+propagated matrices are now resolved by crystal momentum and collinear
+spin channel.  For each $\mathbf k$ and spin $\sigma$, the propagation
+is carried out in a finite subspace
+$\mathcal A_{\mathbf k}^{\sigma}$ spanned by ground-state Kohn--Sham
+Bloch orbitals},
+\begin{equation}
+  \Psi_{a\mathbf k}^{\sigma}(\mathbf r)
+  = e^{\imath\mathbf k\cdot\mathbf r} u_{a\mathbf k}^{\sigma}(\mathbf r),
+  \qquad a\in\mathcal A_{\mathbf k}^{\sigma}.
+  \label{eq:tddft_active_bloch_basis}
+\end{equation}
+\sharedwording{The one-particle density matrix in this basis is}
+\begin{equation}
+  P_{ab,\mathbf k}^{\sigma}(t)
+  = \left\langle u_{a\mathbf k}^{\sigma} \left| \hat\rho^{\sigma}(t) \right| u_{b\mathbf k}^{\sigma} \right\rangle_{\rm cell}.
+  \label{eq:density_matrix_definition_kspin}
+\end{equation}
+\sharedwording{The initial condition is the ground-state occupation matrix},
+\begin{equation}
+  P_{ab,\mathbf k}^{\sigma}(0) = f_{a\mathbf k}^{\sigma}\delta_{ab},
+  \label{eq:initial_density_matrix_kspin}
+\end{equation}
+\sharedwording{where $f_{a\mathbf k}^{\sigma}$ is the ground-state occupation of state
+$a$ at $\mathbf k$ in spin channel $\sigma$}.
+
+\sharedwording{The density matrix obeys the Liouville-von Neumann equation}
+\begin{equation}
+  \imath\hbar \frac{d\mathbf P_{\mathbf k}^{\sigma}(t)}{dt}
+  = \left[ \mathbf H_{\mathbf k}^{\sigma}(t), \mathbf P_{\mathbf k}^{\sigma}(t) \right],
+  \label{eq:lvn_kspin}
+\end{equation}
+where
+\begin{equation}
+  H_{ab,\mathbf k}^{\sigma}(t)
+  = \left\langle u_{a\mathbf k}^{\sigma} \left| \hat H_{\mathbf k}^{V,\sigma}(t) \right| u_{b\mathbf k}^{\sigma} \right\rangle_{\rm cell}
+  \label{eq:hamiltonian_matrix_kspin}
+\end{equation}
+\sharedwording{is the matrix representation of the velocity-gauge Kohn--Sham Hamiltonian,
+Eq.~\eqref{eq:H_VG}. 
+At nonzero $\mathbf k$, both $\mathbf H_{\mathbf k}^{\sigma}$ and
+$\mathbf P_{\mathbf k}^{\sigma}$ are generally complex Hermitian
+matrices}.
+
+\sharedwording{Formally, Eq.~\eqref{eq:lvn_kspin} is solved by a unitary time-evolution operator},
+\begin{equation}
+  \mathbf P_{\mathbf k}^{\sigma}(t+\Delta t)
+  = \mathcal U_{\mathbf k}^{\sigma}(t+\Delta t,t) \mathbf P_{\mathbf k}^{\sigma}(t) \mathcal U_{\mathbf k}^{\sigma\dagger}(t+\Delta t,t),
+  \label{eq:density_unitary_update}
+\end{equation}
+with
+\begin{equation}
+  \mathcal U_{\mathbf k}^{\sigma}(t+\Delta t,t)
+  = \exp\!\left[ \Omega_{\mathbf k}^{\sigma}(t+\Delta t,t) \right].
+  \label{eq:magnus_propagator_definition}
+\end{equation}
+\sharedwording{The Magnus generator\cite{Magnus-1954,Oteo-2000} is written as}
+\begin{equation}
+  \Omega_{\mathbf k}^{\sigma}
+  = \Omega_{1,\mathbf k}^{\sigma} + \Omega_{2,\mathbf k}^{\sigma} + \cdots,
+  \label{eq:magnus_series_kspin}
+\end{equation}
+where
+\begin{equation}
+  \Omega_{1,\mathbf k}^{\sigma}
+  = - \frac{\imath}{\hbar} \int_t^{t+\Delta t} \mathbf H_{\mathbf k}^{\sigma}(\tau)\,d\tau,
+  \label{eq:magnus_first_term_kspin}
+\end{equation}
+and
+\begin{equation}
+  \Omega_{2,\mathbf k}^{\sigma}
+  = - \frac{1}{2\hbar^2} \int_t^{t+\Delta t}d\tau_1 \int_t^{\tau_1}d\tau_2 
+   \left[ \mathbf H_{\mathbf k}^{\sigma}(\tau_1), \mathbf H_{\mathbf k}^{\sigma}(\tau_2) \right].
+  \label{eq:magnus_second_term_kspin}
+\end{equation}
+\sharedwording{In the present method, the Magnus expansion is truncated after its
+first term, the matrix elements of Hamiltonian are assumed to vary linearly 
+over the time interval $t$ and $t+\Delta$, and the resulting time integral 
+of the Hamiltonian is equivalent to a midpoint approximation},
+\begin{equation}
+  \Omega_{\mathbf k}^{\sigma}(t+\Delta t,t)
+  \simeq - \frac{\imath\Delta t}{2\hbar} \left[ \mathbf H_{\mathbf k}^{\sigma}(t)
+         + \mathbf H_{\mathbf k}^{\sigma}(t+\Delta t) \right].
+  \label{eq:midpoint_magnus_kspin}
+\end{equation}
+The detailed \sharedwording{construction of $\mathbf H_{\mathbf k}^{\sigma}(t+\Delta t)$ in the
+self-consistent propagation\cite{lvnmd,jakowski-rmg-tddft-2025} loop is described in} Sec.~\ref{sec:implementation}.
+
+\sharedwording{Because $\mathbf H_{\mathbf k}^{\sigma}$ is Hermitian, the generator
+$\Omega_{\mathbf k}^{\sigma}$ is anti-Hermitian and
+$\mathcal U_{\mathbf k}^{\sigma}$ is unitary.  The action of the
+unitary transformation on the density matrix can therefore be written as
+a nested-commutator series},
+\begin{align}
+  \mathbf P_{\mathbf k}^{\sigma}(t+\Delta t)
+  &= e^{\Omega_{\mathbf k}^{\sigma}} \mathbf P_{\mathbf k}^{\sigma}(t) e^{-\Omega_{\mathbf k}^{\sigma}} \nonumber\\
+  &= \mathbf P_{\mathbf k}^{\sigma}(t) + \left[ \Omega_{\mathbf k}^{\sigma}, \mathbf P_{\mathbf k}^{\sigma}(t) \right] \nonumber\\
+  &\quad + \frac{1}{2!} \left[ \Omega_{\mathbf k}^{\sigma}, \left[ \Omega_{\mathbf k}^{\sigma}, \mathbf P_{\mathbf k}^{\sigma}(t) \right] \right]
+  + \cdots .
+  \label{eq:bch_density_matrix_kspin}
+\end{align}
+Equivalently, defining
+$\mathbf C_{0,\mathbf k}^{\sigma}=\mathbf P_{\mathbf k}^{\sigma}(t)$
+and
+\begin{equation}
+  \mathbf C_{n,\mathbf k}^{\sigma}
+  =
+  \frac{1}{n}
+  \left[
+    \Omega_{\mathbf k}^{\sigma},
+    \mathbf C_{n-1,\mathbf k}^{\sigma}
+  \right],
+  \label{eq:bch_recursive_terms}
+\end{equation}
+one obtains
+\begin{equation}
+  \mathbf P_{\mathbf k}^{\sigma}(t+\Delta t)
+  =
+  \sum_{n=0}^{\infty}
+  \mathbf C_{n,\mathbf k}^{\sigma}.
+  \label{eq:bch_recursive_sum}
+\end{equation}
+%This form applies equally to real $\Gamma$-point matrices and to the
+%complex Hermitian matrices that arise for general $\mathbf k$ points.
+\sharedwording{This unitary propagation scheme in Eq.~\eqref{eq:bch_density_matrix_kspin} is  
+formally exact and conserves  the trace, 
+Hermiticity, and eigenvalues of each density matrix up to the numerical
+truncation and self-consistency errors of the propagation}.
+
+\sharedwording{The propagated density matrices determine the real-space spin densities.
+When the propagated subspace is supplemented by frozen occupied states,
+the real-space spin density can be written as}
+\begin{align}
+  \rho^{\sigma}(\mathbf r,t)
+  &=
+  \sum_{\mathbf k}
+  w_{\mathbf k}
+  \sum_{a,b\in\mathcal A_{\mathbf k}^{\sigma}}
+  u_{a\mathbf k}^{\sigma}(\mathbf r)
+  P_{ab,\mathbf k}^{\sigma}(t)
+  u_{b\mathbf k}^{\sigma *}(\mathbf r)
+  \nonumber\\
+  &\quad
+  +
+  \sum_{\mathbf k}
+  w_{\mathbf k}
+  \sum_{f\in\mathcal F_{\mathbf k}^{\sigma}}
+  f_{f\mathbf k}^{\sigma}
+  \left|
+    u_{f\mathbf k}^{\sigma}(\mathbf r)
+  \right|^2 .
+  \label{eq:spin_density_reconstruction}
+\end{align}
+\sharedwording{Here $\mathcal F_{\mathbf k}^{\sigma}$ denotes \emph{frozen} states that are not
+included in the propagated \emph{active} subspace and remain fixed at their
+ground-state occupations.  Equivalently, the same density can be written
+as a ground-state density plus the active-space density change},
+\begin{equation}
+  \rho^{\sigma}(\mathbf r,t)
+  = \rho_{\rm gs}^{\sigma}(\mathbf r) + \sum_{\mathbf k} w_{\mathbf k}
+  \sum_{a,b\in\mathcal A_{\mathbf k}^{\sigma}}
+  u_{a\mathbf k}^{\sigma}(\mathbf r)
+  \Delta P_{ab,\mathbf k}^{\sigma}(t)
+  u_{b\mathbf k}^{\sigma *}(\mathbf r),
+  \label{eq:density_reconstruction_delta_p}
+\end{equation}
+\sharedwording{where
+$\Delta\mathbf P_{\mathbf k}^{\sigma}(t)
+=\mathbf P_{\mathbf k}^{\sigma}(t)-\mathbf P_{\mathbf k}^{\sigma}(0)$.
+The time propagation of electronic densities in Eq.~\eqref{eq:bch_density_matrix_kspin} 
+requires both $H_{\mathbf k}^\sigma(t)$ and $H_{\mathbf k}^\sigma(t+\Delta t)$. 
+Because the latter depends on the density at $t+\Delta t$, each propagation step 
+must be solved self-consistently.
+The two collinear spin channels are propagated as separate density
+matrices, but they are not independent. Both contribute to the total
+density entering the Hartree potential, and the exchange-correlation
+potential in each spin channel depends on $\rho^\uparrow$ and
+$\rho^\downarrow$.  The spin structure is discussed in more detail in
+Sec}.~\ref{sec:collinear-spin-extension}.
