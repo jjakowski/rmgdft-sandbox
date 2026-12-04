@@ -1,0 +1,98 @@
+\section{Transformation rules}
+\label{app:gauge_rules}
+
+This appendix summarizes the gauge-transformation rules derived in
+Sec.~\ref{sec:velocity_gauge} and classifies operators according to how they
+transform. For a real gauge function $\chi(\vb{r},t)$, each Kohn--Sham orbital
+acquires the phase
+$\hat U_\chi=\exp[\imath q_e\chi(\vb{r},t)/\hbar c]$, Eq.~\eqref{eq:U_final},
+and observables transform as $\hat O'=\hat U_\chi\hat O\,\hat U_\chi^\dagger$,
+Eq.~\eqref{eq:observable_rule}. Because $\hat U_\chi$ acts by multiplication,
+the transformed operator has the position-space kernel
+\begin{equation}
+  O'(\vb{r},\vb{r}';t)
+  = e^{\imath q_e\chi(\vb{r},t)/\hbar c}\;O(\vb{r},\vb{r}')\;
+    e^{-\imath q_e\chi(\vb{r}',t)/\hbar c},
+  \label{eq:kernel_rule}
+\end{equation}
+where the kernel is defined by
+$(\hat O\Psi)(\vb{r})=\int O(\vb{r},\vb{r}')\,\Psi(\vb{r}')\,d^3r'$. The
+consequences of Eq.~\eqref{eq:kernel_rule} depend only on the structure of the
+kernel, which distinguishes three classes of operators, summarized in
+Table~\ref{tab:gauge_operator_classes}.
+
+\emph{(i) Multiplicative operators,}
+$O(\vb{r},\vb{r}')=f(\vb{r})\,\delta(\vb{r}-\vb{r}')$. The two phases are
+evaluated at the same point and cancel, $\hat U_\chi f\,\hat U_\chi^\dagger=f$.
+The position operator, the electron density, the scalar potential $q_e\Phi$, and
+the local ionic, Hartree, and adiabatic exchange--correlation potentials are
+therefore unchanged.
+
+\emph{(ii) Differential operators,} whose kernels contain derivatives of
+$\delta(\vb{r}-\vb{r}')$. The derivative also acts on the phase. In space this
+gives $\hat U_\chi\vb{\hat p}\,\hat U_\chi^\dagger=\vb{\hat p}-(q_e/c)\nabla\chi$,
+Eq.~\eqref{eq:momentum_transform}, so that the kinetic momentum and the
+kinetic energy retain their minimal-coupling form with
+$\vb{A}'=\vb{A}+\nabla\chi$. In time it gives
+$\hat U_\chi\,\imath\hbar\partial_t\,\hat U_\chi^\dagger
+=\imath\hbar\partial_t+(q_e/c)\,\partial_t\chi$, which produces the term
+$-(q_e/c)\,\partial_t\chi$ in the transformed Hamiltonian,
+Eq.~\eqref{eq:H_transformed}, and thus $\Phi'=\Phi-c^{-1}\partial_t\chi$. The
+two potential rules, Eqs.~\eqref{eq:gauge-rules-A} and \eqref{eq:gauge-rules},
+are therefore the spatial and temporal forms of the same property.
+
+\emph{(iii) Integral (nonlocal) operators,} with a general kernel
+$V(\vb{r},\vb{r}')$. The two phases are evaluated at different points and do
+not cancel, which gives the two-point phase of Eq.~\eqref{eq:VNL_general}.
+Nonlocal operators, such as the separable projectors of
+norm-conserving pseudopotentials and the projectors used in DFT+$U$, must be
+transformed explicitly. Transforming the kinetic term of the Hamiltonian alone
+breaks gauge invariance.\cite{IsmailBeigi-2001-EM,pickard-mauri-2001,Mattiat-Luber-2022}
+
+Finally, since all observables transform according to
+Eq.~\eqref{eq:observable_rule}, the density, $\langle\hat{\boldsymbol\pi}\rangle$,
+and the current density are gauge invariant, whereas the expectation value of
+the canonical momentum $\vb{\hat p}=-\imath\hbar\nabla$ is not.
+
+\begin{table*}[tb]
+\caption{Behavior of operator classes under the gauge transformation
+$\hat O\to\hat U_\chi\hat O\,\hat U_\chi^\dagger$,
+$\hat U_\chi=\exp[\imath q_e\chi(\vb{r},t)/\hbar c]$. All rules follow from the
+kernel transformation, Eq.~\eqref{eq:kernel_rule}.}
+\label{tab:gauge_operator_classes}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{p{0.175\textwidth}p{0.15\textwidth}p{0.18\textwidth}p{0.16\textwidth}p{0.16\textwidth}}
+\hline
+\raggedright Class
+ & \raggedright Kernel $O(\vb{r},\vb{r}')$
+ & \raggedright Rule
+ & \raggedright Examples
+ & \raggedright Consequence \tabularnewline
+\hline
+\raggedright (i) Multiplicative
+ & \raggedright $f(\vb{r})\,\delta(\vb{r}-\vb{r}')$
+ & \raggedright unchanged; the phases cancel
+ & \raggedright $\vb{r}$, $\rho$, $q_e\Phi$, $V^{\mathrm{loc}}_{\mathrm{ion}}$, $V_{\mathrm H}$, $V_{\mathrm{xc}}$
+ & \raggedright invariant \tabularnewline
+\raggedright (ii) Differential (space)
+ & \raggedright derivatives of $\delta(\vb{r}-\vb{r}')$
+ & \raggedright $\vb{\hat p}\to\vb{\hat p}-(q_e/c)\nabla\chi$, Eq.~\eqref{eq:momentum_transform}
+ & \raggedright $\vb{\hat p}$, $\hat{\boldsymbol{\pi}}$, $\hat T$
+ & \raggedright $\vb{A}\to\vb{A}+\nabla\chi$ \tabularnewline
+\raggedright (ii) Differential (time)
+ & \raggedright ---
+ & \raggedright $\imath\hbar\partial_t\to\imath\hbar\partial_t+(q_e/c)\partial_t\chi$
+ & \raggedright TDKS time derivative
+ & \raggedright $\Phi\to\Phi-c^{-1}\partial_t\chi$, Eq.~\eqref{eq:H_transformed} \tabularnewline
+\raggedright (iii) Integral (nonlocal)
+ & \raggedright general $V(\vb{r},\vb{r}')$
+ & \raggedright two-point phase, Eq.~\eqref{eq:VNL_general}
+ & \raggedright fixed: $\hat V_{\mathrm{NL}}$, DFT+$U$ projectors (explicit); Fock exchange (automatic)
+ & \raggedright $[\hat{\vb{r}},\hat V]$ terms in $\hat H$ and current \tabularnewline
+\hline
+\end{tabular}
+\end{table*}
+

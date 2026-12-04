@@ -1,0 +1,234 @@
+\subsection{Observables and Optical Response}
+\label{sec:observables}
+
+In this section, we discuss the observables used to extract the optical
+response from RT-TDDFT simulations. We start with the general relations between
+the polarization, the current, and the perturbing field. Next, we describe the
+evaluation of the current in the presence of nonlocal pseudopotentials, with
+the details given in Appendix~\ref{app:current}.
+
+For finite systems, the optical response is usually extracted from the
+time-dependent electronic dipole moment,
+$\boldsymbol{\mu}(t)=q_e\int\mathbf{r}\,\rho(\mathbf{r},t)\,d^3r$, where
+$\rho(\mathbf{r},t)$ is the electron density (see, for example,
+Ref.~\citenum{yabana-bertsch-1996,jakowski-rmg-tddft-2025}).
+However, for  periodic systems  the position
+operator $\hat{\mathbf{r}}$ is incompatible with the lattice periodicity
+(see Sec.~\ref{sec:velocity_gauge}),\cite{Luber-2023-position-operator,KingSmith-Vanderbilt-polarization-1993,Resta-polarization-1994}
+and the value of the dipole moment $\boldsymbol{\mu}(t)$  or   the macroscopic polarization
+$\boldsymbol{\mathcal{P}}(t)$, i.e., the dipole moment per unit volume,
+depends on the choice of the unit cell boundaries.
+As a result, neither
+$\boldsymbol{\mu}(t)$ nor $\boldsymbol{\mathcal{P}}(t)$, %
+can be evaluated directly from $\hat{\mathbf{r}}$. Instead, we use the macroscopic
+charge-current density $\boldsymbol{J}(t)$, i.e., the current density averaged
+over the simulation cell, which is well defined for periodic systems and is
+related to the macroscopic polarization by
+\begin{equation}
+  J_\alpha(t) = \frac{d\mathcal P_\alpha(t)}{dt}, \qquad \alpha = \{x,y,z\}.
+  \label{eq:J_polarization}
+\end{equation}
+ For finite systems the corresponding relation is
+$\boldsymbol{I}(t)=d\boldsymbol{\mu}(t)/dt$, where $\boldsymbol{I}$ is the
+total current.
+For periodic systems, Eq.~\eqref{eq:J_polarization}) also defines the induced polarization,
+$\Delta\boldsymbol{\mathcal{P}}(t)=\int_{0}^{t}\boldsymbol{J}(t')\,dt'$, which
+enters the response functions.
+
+Both the time-dependent polarization (or the dipole moment for finite systems)
+and the current carry the same spectral information about the response of a material
+to the electric field, that can be extracted through the Fourier transform
+of the corresponding time series. However, they represent  different physical
+quantities and lead to different response functions.
+In the linear regime the response functions  become, respectively,
+the electric susceptibility (or the polarizability, in the case of the dipole
+moment of finite systems) tensor, $\chi_{\alpha\beta}$,
+and complex optical conductivity tensor,  $\sigma_{\alpha\beta}$,  given by
+\begin{equation}
+\chi_{\alpha\beta}(\omega)=\frac{\mathcal{P}_{\alpha}(\omega)}{E_{\beta}(\omega)},
+\qquad
+\sigma_{\alpha\beta}(\omega)=\frac{J_{\alpha}(\omega)}{E_{\beta}(\omega)},
+\label{eq:chi_sigma_def}
+\end{equation}
+where $\beta$ denotes the polarization of the applied field.
+Here, $\mathcal{P}_{\alpha}(\omega)$ and $J_{\alpha}(\omega)$ are
+the Fourier transforms of the induced polarization and the induced current.
+A single simulation with the field polarized along $\beta$ provides one column of
+the tensor. The full tensor is obtained from three independent simulations with
+ with the field polarized along $\beta=x,y,z$.
+
+Applying the Fourier transform differentiation property,
+\begin{equation}
+\mathcal{F}\!\left[\frac{df}{dt}\right]=\imath\omega\,f(\omega),
+\label{eq:FT_derivative}
+\end{equation}
+to Eq.~\eqref{eq:J_polarization}  leads to
+$J_{\alpha}(\omega)=\imath\omega\,\mathcal{P}_{\alpha}(\omega)$, and thus
+showing that  the susceptibility (polarizability) and the optical conductivity are
+related by a factor of $\imath\omega$
+\begin{equation}
+\sigma_{\alpha\beta}(\omega)=\imath\omega\,\chi_{\alpha\beta}(\omega).
+\label{eq:sigma_chi}
+\end{equation}
+Also, while in the \emph{dipole route}
+the absorption spectrum is obtained from the imaginary part of the
+polarizability multiplied by $\omega$, in the \emph{current route} it is
+obtained directly from the real part of the conductivity.
+
+One should also  consider the spectral content of the perturbing field, which enters
+the denominators in Eq.~\eqref{eq:chi_sigma_def}. In the length gauge, the
+field enters through the scalar potential,
+$\Phi(\mathbf{r},t)=-\mathbf{E}(t)\cdot\mathbf{r}$, so that the time envelope
+of the perturbation is the time envelope of the field itself. In the velocity
+gauge, the field is given by the time derivative of the vector potential,
+$\mathbf{E}(t)=-c^{-1}\,d\mathbf{A}/dt$, and
+Eq.~\eqref{eq:FT_derivative} leads to
+\begin{equation}
+\mathbf{E}(\omega)=-\frac{\imath\omega}{c}\,\mathbf{A}(\omega).
+\label{eq:E_of_A}
+\end{equation}
+Therefore, the same time envelope describes two different fields in the two
+gauges, with spectra that also differ by a factor of $\imath\omega$. For example, a
+Dirac delta kick in the scalar potential,
+$\mathbf{E}(t)=\mathbf{E}_{0}\,\delta(t)$, is a broadband field with a
+frequency-independent spectrum, $\mathbf{E}(\omega)\propto\mathbf{E}_{0}$. In
+the velocity gauge, the same physical field corresponds to a step function in
+the vector potential, $\mathbf{A}(t)=-c\,\mathbf{E}_{0}\,\Theta(t)$. On the
+other hand, a Dirac delta kick in the vector potential,
+$\mathbf{A}(t)=\mathbf{A}_{0}\,\delta(t)$, which idealizes the impulsive
+perturbation used in this work (its discrete-time realization in \texttt{RMG}
+is described in Sec.~\ref{sec:implementation-perturbation-current}), describes a  physical pulse,
+$\mathbf{E}(t)\propto\delta'(t)$, with a spectrum that grows linearly with
+frequency, $\mathbf{E}(\omega)\propto-(\imath\omega/c)\,\mathbf{A}_{0}$.
+
+Combining Eqs.~\eqref{eq:chi_sigma_def}, \eqref{eq:sigma_chi}, and
+\eqref{eq:E_of_A}, the conductivity and the susceptibility are obtained from
+the current that follows a vector potential perturbation along $\beta$ as
+\begin{equation}
+\sigma_{\alpha\beta}(\omega)=\frac{\imath c}{\omega}\,
+\frac{J_{\alpha}(\omega)}{A_{\beta}(\omega)},
+\qquad
+\chi_{\alpha\beta}(\omega)=\frac{c}{\omega^{2}}\,
+\frac{J_{\alpha}(\omega)}{A_{\beta}(\omega)},
+\label{eq:sigma_from_A}
+\end{equation}
+where, for the kick $A_{0,\beta}\,\delta(t)$, the resulting $A_{\beta}(\omega)$
+is a frequency-independent constant.
+Here, one factor of $\omega^{-1}$  in $\chi_{\alpha\beta}(\omega)$
+comes from the spectrum of the field, and the other from the conversion of the
+current to the polarization. Neither of them  is a consequence of
+the gauge choice.  The first one reflects the shape of the pulse, and the second
+one the choice of the observable.
+
+Besides the absorption spectrum, the conductivity from RT-TDDFT provides a direct
+route to extracting the macroscopic dielectric function. Using
+$\varepsilon_{\alpha\beta}=\delta_{\alpha\beta}+4\pi\chi_{\alpha\beta}$ and
+Eq.~\eqref{eq:sigma_chi}, one can obtain
+\begin{equation}
+\varepsilon_{\alpha\beta}(\omega)
+=\delta_{\alpha\beta}-\frac{4\pi\imath}{\omega}\,\sigma_{\alpha\beta}(\omega),
+\label{eq:eps_sigma}
+\end{equation}
+from which the other optical constants can be calculated. For example, the complex
+refractive index is $\tilde{n}(\omega)=\sqrt{\varepsilon(\omega)}=n-\imath\kappa$,
+where $n$ is the refractive index and $\kappa$ is the extinction coefficient.
+The reflectivity at normal incidence is
+$R(\omega)=|(\tilde{n}-1)/(\tilde{n}+1)|^{2}$, and the absorption coefficient is
+$\alpha_{\mathrm{abs}}(\omega)=2\omega\kappa/c =4\pi\,\mathrm{Re}\,\sigma(\omega)/(n c)$.
+
+ \paragraph{Evaluation of the current.}
+We now describe how the current in Eq.~\eqref{eq:J_polarization} is
+evaluated. The macroscopic charge-current density is a sum of the
+contributions from the two spin channels,
+$\boldsymbol{J}=\boldsymbol{J}^{\uparrow}+\boldsymbol{J}^{\downarrow}$, where
+\begin{equation}
+  J^\sigma_\alpha(t)
+  = \frac{1}{V_{\rm cell}} \sum_{\mathbf k} w_{\mathbf k}\, {\rm Tr}\!
+  \left[ \mathbf P_{\mathbf k}^{\sigma}(t)\, \mathbf I_{\mathbf k,\alpha}^{\sigma}(t) \right].
+  \label{eq:macroscopic_current_density}
+\end{equation}
+Here, $V_{\rm cell}$ is the volume of the simulation cell, $w_{\mathbf k}$ are
+the normalized Brillouin-zone weights, $\sum_{\mathbf k}w_{\mathbf k}=1$,
+$\mathbf P_{\mathbf k}^{\sigma}(t)$ is the propagated density matrix for spin
+channel $\sigma$ and wave vector $\mathbf k$, and
+$\mathbf I_{\mathbf k,\alpha}^{\sigma}(t)$ is the matrix representation of the
+charge-current operator in the basis of the active orbitals. Both are matrices
+of size $N_{\mathrm{active}}\times N_{\mathrm{active}}$, where
+$N_{\mathrm{active}}$ is the number of active orbitals.
+The charge-current operator is the electron charge multiplied by the velocity
+operator, $\hat I_\alpha=q_e\hat v_\alpha$. The velocity operator follows from
+the Heisenberg equation of motion for the position operator, which has no
+explicit time dependence,
+$\hat v_\alpha(t)=d\hat r_\alpha/dt=(\imath/\hbar)[\hat H_V(t),\hat r_\alpha]$,
+where $\hat H_V(t)$ is the velocity-gauge Hamiltonian of Eq.~\eqref{eq:H_VG}.
+Evaluating the commutator term by term leads to
+\begin{equation}
+  \begin{split}
+  \hat I_\alpha(t)
+  &= q_e\frac{\imath}{\hbar}\left[\hat H_V(t),\hat r_\alpha\right]
+  \\
+  &= q_e \biggl\{ \frac{1}{m_e} \left[ \hat p_\alpha - \frac{q_e}{c}A_\alpha(t) \right]
+  %\\
+  %&\qquad + \frac{\imath}{\hbar} \left[ \hat V_{\rm NL}^{V}(t),\hat r_\alpha \right] \biggr\}.
+   + \frac{\imath}{\hbar} \left[ \hat V_{\rm NL}^{V}(t),\hat r_\alpha \right] \biggr\}.
+  \end{split}
+  \label{eq:formal_charge_current_operator}
+\end{equation}
+Here, the kinetic energy, $\hat{\boldsymbol\pi}^2/(2m_e)$, yields the mechanical
+momentum $\hat\pi_\alpha$ of Eq.~\eqref{eq:kinetic_momentum} divided by the
+electron mass (the square bracket), while the local potentials commute with
+$\hat r_\alpha$ and do not contribute. The second term (a commutator) arises from
+the nonlocal pseudopotential, which does not commute with $\hat r_\alpha$.
+Since this term originates from the Heisenberg definition of the velocity,
+and not from the vector potential, it is required in any gauge,
+including the length gauge.
+
+The terms in Eq.~\eqref{eq:formal_charge_current_operator} that depend
+explicitly on the vector potential, i.e., the diamagnetic term
+$-q_e^{2}A_\alpha(t)/(m_ec)$ and the gauge phase of $\hat V_{\rm NL}^{V}(t)$
+(Eq.~\eqref{eq:VNL_kernel}), follow $\mathbf A(t)$ instantaneously.
+For the impulsive vector potential used in this work, these terms
+contribute only at $t=0$, and for $t>0$ the current is evaluated with the
+field-free operator $\hat I^{(0)}_\alpha$ (obtained from
+Eq.~\eqref{eq:formal_charge_current_operator} for $\mathbf A=0$), which
+still contains the nonlocal commutator.
+The individual contributions to Eq.~\eqref{eq:formal_charge_current_operator},
+the contribution at $t=0$, which is needed for the real part of the dielectric
+function, and the explicit matrix elements for separable norm-conserving
+pseudopotentials are given in Appendix~\ref{app:current}.
+
+\paragraph{Comparison with the independent-particle approximation.}
+
+An approximate absorption spectrum can also be obtained in the
+independent-particle approximation (IPA) as a sum over transitions between
+the occupied and unoccupied ground-state Kohn--Sham orbitals,
+\begin{equation}
+\begin{split}
+  \mathrm{Re}\,\sigma^{\rm IPA}_{\alpha\alpha}(\omega)
+  &= \frac{\pi}{V_{\rm cell}\,\omega}
+     \sum_{s=\uparrow,\downarrow}\sum_{\mathbf k} w_{\mathbf k}
+     \sum_{v,c}\big(f_{v\mathbf k s}-f_{c\mathbf k s}\big) \\
+  &\quad\times
+     \big|\langle u_{c\mathbf k s}|\hat I^{(0)}_{\alpha,\mathbf k}|u_{v\mathbf k s}\rangle\big|^2
+     \,\delta\big(\epsilon_{c\mathbf k s}-\epsilon_{v\mathbf k s}-\hbar\omega\big),
+\end{split}
+\label{eq:sigma_ipa}
+\end{equation}
+which neglects the induced changes of the Hartree and exchange--correlation
+potentials. Here, $\hat I^{(0)}_{\alpha,\mathbf k}$ is the field-free
+charge-current operator in the Bloch representation,
+Eqs.~\eqref{eq:formal_charge_current_operator} and \eqref{eq:bloch_current_matrix},
+including the nonlocal commutator,
+$f_{n\mathbf k s}\in[0,1]$ and $\epsilon_{n\mathbf k s}$ are the occupations and
+Kohn--Sham eigenvalues of spin channel $s$, and $\sum_{\mathbf k}w_{\mathbf k}=1$.
+The difference between the RT-TDDFT and IPA spectra measures the effect
+of the induced Hartree (local-field) and exchange--correlation response.
+The IPA yields only the
+absorptive part of the response, $\mathrm{Re}\,\sigma$, or equivalently
+$-\mathrm{Im}\,\varepsilon=4\pi\,\mathrm{Re}\,\sigma/\omega$. The dispersive part,
+$\mathrm{Im}\,\sigma$, which determines
+$\mathrm{Re}\,\varepsilon=1+4\pi\,\mathrm{Im}\,\sigma/\omega$ and hence $n$ and $R$,
+must then be obtained from the Kramers--Kronig relations.
+In contrast, the real-time approach yields both parts from a
+single Fourier transform of $J(t)$.
+

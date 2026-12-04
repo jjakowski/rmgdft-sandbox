@@ -1,0 +1,123 @@
+\section{Introduction}
+\label{sec:intro}
+
+Real-time time-dependent density functional theory (RT-TDDFT) approach is a widely
+used for simulating electronic dynamics in molecules and materials
+under external perturbations.\cite{tddft-fundamentals,chem-rev-Li,Ullrich-2025-perspective}
+Its applications span a broad range of phenomena, including optical
+spectroscopy,\cite{lopata-2011,raman-govind-2013,Yabana-dichrosim-2011,Rubio-angular-2017,xray-herbert-2023}
+charge transfer and photovoltaics,\cite{review-photovoltaics,chem-rev-Li,lvn-ct-2012}
+nanoplasmonics,\cite{LSPR-review,wong-plasmonic-antennas-2017,tao-2021}
+and spin and magnetization
+dynamics.\cite{spin-rt-tddft-Li-2014,spin-rt-tddft-Li-2016,LvN-spin-Hod-Scuseria-2015}
+In an earlier publication, we presented a scalable RT-TDDFT
+implementation within the Real-space MultiGrid (\texttt{RMG}) code
+for finite molecular systems, demonstrating simulations of up to
+24,000 electrons on massively parallel
+architectures.\cite{jakowski-rmg-tddft-2025}
+The present work extends that implementation to periodic systems and
+spin-polarized calculations, significantly broadening the range of
+physically relevant problems accessible to \texttt{RMG}.
+
+The transition from finite to periodic systems in RT-TDDFT requires
+a corresponding transition in the treatment of the electromagnetic
+perturbation.
+In finite systems, the \emph{length gauge} (LG), in which a spatially uniform electric
+field couples through the position operator $\hat{\mathbf r}$, provides
+a natural description of the electric-dipole interaction.
+However, enforcing periodic  boundary conditions of the  associated scalar potential
+$\Phi_{\mathrm{ext}}(\mathbf r,t)=-\mathbf E(t)\cdot\mathbf r$
+produces a sawtooth potential with a discontinuity
+at the cell boundary\cite{Luber-2023-position-operator}, restricting its
+direct application
+to evaluate bulk polarization of an extended periodic systems, requiring
+the Berry-phase formulation of King-Smith and
+Vanderbilt\cite{KingSmith-Vanderbilt-polarization-1993} reviewed by
+Resta.\cite{Resta-polarization-1994}
+
+Alternatively, the \emph{velocity gauge} (VG) provides a convenient framework for periodic systems by representing
+the applied electric field through a spatially uniform, time-dependent vector potential
+$\mathbf{A}(t)$, preserving   the lattice periodicity of the Hamiltonian.
+The length- and velocity-gauge formulations are related by a gauge transformation
+of the time-dependent Kohn--Sham equations,\cite{Mattiat-Luber-2022,furche-2001,ding-gauge-2011}
+and requires careful treatment of the nonlocal part of
+pseudopotentials.\cite{pickard-mauri-2001,starace-1971,starace-1973,Mattiat-Luber-2022}
+The optical response is obtained from the induced macroscopic current density $\mathbf{J}(t)$
+from which the optical conductivity
+$\boldsymbol{\sigma}(\omega)$, dielectric function
+$\boldsymbol{\varepsilon}(\omega)$  and other properties are extracted by Fourier analysis.
+
+RT-TDDFT for periodic systems has been implemented in several codes.
+The \texttt{Octopus} code,\cite{octopus} based on real-space grids,
+provides a comprehensive periodic RT-TDDFT implementation including
+both length and velocity gauges and has served as the primary
+validation reference for the present work.
+Plane-wave codes including \texttt{Qbox}/\texttt{Qball},\cite{qball-2017,qball-II-2021}
+\texttt{cp2k},\cite{cp2k-2020} and \texttt{Exciting}\cite{exciting-2026}
+offer periodic RT-TDDFT with natural handling of Born-von K\'{a}rm\'{a}n
+boundary conditions.
+Atom-centered basis set codes such as \texttt{SIESTA}\cite{siesta-2007}
+and \texttt{DFTB+}\cite{DFTB+} provide efficient implementations for
+systems where localized orbitals are appropriate.
+The \texttt{DFT-FE} code\cite{gavini-rt-tddft} offers an alternative
+real-space approach based on finite elements.
+
+A distinctive feature of the \texttt{RMG} implementation is its
+parallel design. The real-space multigrid approach distributes the
+real-space grid over processors by domain decomposition,\cite{rmg-dft-2024}
+and the RT-TDDFT module adds parallelism over $\mathbf k$ points, spin
+channels, and the distributed active-space matrices, with GPU
+acceleration (Sec.~\ref{sec:implementation-periodic-spin-parallel}).
+The finite-system calculations with up to 24,000 electrons mentioned
+above were performed on GPU-accelerated
+architectures.\cite{jakowski-rmg-tddft-2025}
+This parallel organization is particularly valuable for periodic
+spin-polarized calculations, where sampling multiple k points
+and propagating separate spin channels introduce additional
+computational cost. The largest calculation reported here, a
+single NV$^-$ center in a 4096-site diamond supercell
+(Sec.~\ref{sec:nv-concentration-large-cell}), contains 4095 atoms.
+Two different measures of scalability should be distinguished:
+the parallel speedup of a calculation of fixed size as computational
+resources are added, and the growth of the computational cost with
+system size. Neither is quantified for the periodic implementation in
+the present work.
+We validate the periodic and spin-polarized implementation
+against \texttt{Octopus} for
+one-dimensional H$_2$ chains, two-dimensional hexagonal BN,
+three-dimensional Si,
+and spin-polarized \ch{CrI3}, comparing
+principal spectral features and relative optical response.
+As a large-scale scientific application, we investigate negatively
+charged nitrogen-vacancy (NV$^-$) centers in diamond,
+a prototypical point defect system of
+substantial interest for quantum sensing and quantum information
+applications.\cite{NV-Doherty-2013}
+These calculations examine polarization selection rules,
+spin-channel selectivity, and active-space dependence, followed
+by a study of defect concentration and collinear magnetic
+configurations in a common 4096-site diamond framework.
+The largest single-defect calculation contains 4095 atoms and
+one vacancy, demonstrating the capacity of the method to
+investigate dilute defects in large periodic supercells.
+
+The remainder of this paper is organized as follows.
+Section~\ref{sec:methodology} presents the theoretical framework for
+periodic spin-collinear RT-TDDFT, beginning with the interaction
+of matter with electromagnetic fields,  the transformation
+from length to velocity gauge, active-space  density matrix propagation,
+the collinear spin extension, and
+the current operator with nonlocal
+pseudopotential contributions and the extraction of optical response functions.
+Section~\ref{sec:implementation}
+describes the numerical implementation in
+\texttt{RMG}, including the applied perturbation, current
+evaluation, propagation, parallel organization, and spectral
+processing.
+Section~\ref{sec:results} presents the validation benchmarks.
+Section~\ref{sec:nv} presents the NV$^-$-center application, including
+optical selection rules, active-space dependence, defect
+concentration effects, and comparisons of collinear magnetic
+configurations.
+Section~\ref{sec:summary} concludes with a Summary and Outlook.
+
